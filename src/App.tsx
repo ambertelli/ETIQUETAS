@@ -1,12 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Boxes, ClipboardList, FileText, LayoutDashboard, Package, Plus, Printer, Search, Settings2, Tag } from "lucide-react";
 import Barcode from "react-barcode";
 import { QRCodeSVG } from "qrcode.react";
+import { supabase, UserRole } from "./lib/supabase";
 
 type Product = { id: number; code: string; name: string; unit: string; };
 type LabelModel = { id: number; name: string; width: number; height: number; purpose: string; };
 type LabelData = { customer: string; paperType: string; lot: string; date: string; shift: string; bobNumber: string; measure: string; weight: string; operator: string; codeType: "barcode" | "qr"; };
-type Recipe = { id: number; name: string; data: LabelData; };
+type Recipe = { id: string; name: string; data: LabelData; };
 
 const initialProducts: Product[] = [
   { id: 1, code: "TRP-001", name: "Produto de demonstração", unit: "UN" },
@@ -16,7 +17,7 @@ const initialModels: LabelModel[] = [
   { id: 1, name: "Etiqueta padrão industrial", width: 100, height: 150, purpose: "Produtos, caixas e rastreabilidade" },
 ];
 
-export default function App() {
+export default function App({ role }: { role: UserRole }) {
   const [section, setSection] = useState("Painel");
   const [products, setProducts] = useState(initialProducts);
   const [models] = useState(initialModels);
@@ -26,19 +27,56 @@ export default function App() {
   const [notice, setNotice] = useState("Preencha os dados da etiqueta ou selecione uma receita salva. As receitas ficam armazenadas neste navegador.");
   const emptyLabel: LabelData = { customer: "", paperType: "", lot: "", date: new Date().toLocaleDateString("pt-BR"), shift: "", bobNumber: "", measure: "", weight: "", operator: "", codeType: "barcode" };
   const [labelData, setLabelData] = useState<LabelData>(emptyLabel);
-  const [recipes, setRecipes] = useState<Recipe[]>(() => { try { return JSON.parse(localStorage.getItem("tropicos-label-recipes") || "[]"); } catch { return []; } });
+  const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [recipeName, setRecipeName] = useState("");
   const [selectedRecipe, setSelectedRecipe] = useState("");
   const filtered = useMemo(() => products.filter(p => (p.code + " " + p.name).toLowerCase().includes(query.toLowerCase())), [products, query]);
 
+  useEffect(() => {
+    let active = true;
+    async function loadSharedRecipes() {
+      const { data, error } = await supabase
+        .from("recipes")
+        .select("id, name, label_data")
+        .eq("active", true)
+        .order("name");
+      if (!active) return;
+      if (error) {
+        setNotice("Não foi possível carregar as receitas compartilhadas: " + error.message);
+        return;
+      }
+      setRecipes((data || []).map(item => ({
+        id: item.id,
+        name: item.name,
+        data: item.label_data as LabelData,
+      })));
+    }
+    loadSharedRecipes();
+    return () => { active = false; };
+  }, []);
+
   const updateLabel = <K extends keyof LabelData>(field: K, value: LabelData[K]) => setLabelData(current => ({ ...current, [field]: value }));
-  const saveRecipe = () => {
+  const saveRecipe = async () => {
+    if (role !== "admin") { setNotice("Somente o administrador pode cadastrar receitas compartilhadas."); return; }
     if (!recipeName.trim()) { setNotice("Informe um nome para salvar esta receita."); return; }
-    const recipe = { id: Date.now(), name: recipeName.trim(), data: { ...labelData } };
-    const next = [...recipes, recipe];
-    setRecipes(next); localStorage.setItem("tropicos-label-recipes", JSON.stringify(next));
-    setSelectedRecipe(String(recipe.id)); setRecipeName("");
-    setNotice("Receita salva neste navegador. Ao selecioná-la, os campos serão preenchidos e você poderá alterar principalmente o número da bobina e o peso.");
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    if (userError || !userData.user) { setNotice("Sessão expirada. Entre novamente no sistema."); return; }
+    const { data, error } = await supabase
+      .from("recipes")
+      .insert({ name: recipeName.trim(), label_data: { ...labelData }, created_by: userData.user.id })
+      .select("id, name, label_data")
+      .single();
+    if (error) {
+      setNotice(error.message.includes("recipes_name_lower_uidx")
+        ? "Já existe uma receita com esse nome."
+        : "Não foi possível salvar a receita: " + error.message);
+      return;
+    }
+    const recipe = { id: data.id, name: data.name, data: data.label_data as LabelData };
+    setRecipes(current => [...current, recipe].sort((a, b) => a.name.localeCompare(b.name)));
+    setSelectedRecipe(recipe.id);
+    setRecipeName("");
+    setNotice("Receita salva no banco compartilhado. Ela ficará disponível para os demais usuários autorizados.");
   };
   const loadRecipe = (id: string) => {
     setSelectedRecipe(id);
@@ -81,7 +119,7 @@ export default function App() {
         {section === "Produtos" && <><div className="section-heading"><div><h3>Cadastro de produtos</h3><p>Catálogo utilizado no preenchimento das etiquetas</p></div></div><div className="panel"><form className="product-form" onSubmit={addProduct}><label>Código<input value={productCode} onChange={e=>setProductCode(e.target.value)} placeholder="Ex.: TRP-002" required/></label><label>Descrição do produto<input value={productName} onChange={e=>setProductName(e.target.value)} placeholder="Nome ou descrição" required/></label><button className="primary"><Plus size={17}/> Adicionar produto</button></form><div className="table-toolbar"><div><b>Produtos cadastrados</b><span>{products.length} registros de demonstração</span></div><div className="searchbox"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar produto"/></div></div><div className="table-wrap"><table><thead><tr><th>CÓDIGO</th><th>DESCRIÇÃO</th><th>UNIDADE</th><th>STATUS</th></tr></thead><tbody>{filtered.map(p=><tr key={p.id}><td className="mono">{p.code}</td><td><b>{p.name}</b></td><td>{p.unit}</td><td><span className="pill active-pill">Cadastrado</span></td></tr>)}</tbody></table></div></div></>}
         {section === "Modelos" && <><div className="section-heading"><div><h3>Modelos de etiquetas</h3><p>Dimensões configuráveis — nenhum tamanho é fixado no sistema</p></div><button className="primary" onClick={()=>setNotice("O editor visual de modelos será implementado na próxima etapa.")}><Plus size={17}/> Novo modelo</button></div><div className="model-grid">{models.map(m=><div className="panel model-card" key={m.id}><div className="model-top"><div className="model-icon"><Tag/></div><span className="pill active-pill">Modelo base</span></div><h3>{m.name}</h3><p>{m.purpose}</p><div className="dimensions"><span><b>{m.width} × {m.height} mm</b><small>Formato inicial configurado</small></span><FileText size={20}/></div><button className="secondary" onClick={()=>setNotice("A edição de campos e layout será liberada na etapa do editor.")}>Configurar modelo</button></div>)}</div></>}
         {section === "Imprimir" && <><div className="section-heading"><div><h3>Central de impressão</h3><p>Preenchimento pelo operador · etiqueta 100 × 150 mm</p></div></div><div className="print-layout"><div className="panel"><h3>Dados da etiqueta</h3>
-            <div className="recipe-tools"><label className="field">Receita cadastrada<select value={selectedRecipe} onChange={e=>loadRecipe(e.target.value)}><option value="">Preencher manualmente</option>{recipes.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label><div className="recipe-save"><input value={recipeName} onChange={e=>setRecipeName(e.target.value)} placeholder="Nome da receita (ex.: Papel kraft cliente X)"/><button className="secondary" type="button" onClick={saveRecipe}>Salvar receita</button></div><small>Salve combinações frequentes. Ao carregar uma receita, você poderá trocar o número da bobina e o peso.</small></div>
+            <div className="recipe-tools"><label className="field">Receita cadastrada<select value={selectedRecipe} onChange={e=>loadRecipe(e.target.value)}><option value="">Preencher manualmente</option>{recipes.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>{role === "admin" && <div className="recipe-save"><input value={recipeName} onChange={e=>setRecipeName(e.target.value)} placeholder="Nome da receita (ex.: Papel kraft cliente X)"/><button className="secondary" type="button" onClick={saveRecipe}>Salvar receita compartilhada</button></div>}<small>Salve combinações frequentes. Ao carregar uma receita, você poderá trocar o número da bobina e o peso.</small></div>
             <div className="label-fields">
               <label className="field">Cliente<input value={labelData.customer} onChange={e=>updateLabel("customer",e.target.value)} placeholder="Nome do cliente"/></label>
               <label className="field">Tipo de papel<input value={labelData.paperType} onChange={e=>updateLabel("paperType",e.target.value)} placeholder="Tipo de papel"/></label>
