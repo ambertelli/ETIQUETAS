@@ -31,7 +31,7 @@ export default function App() {
   const [selectedRecipe, setSelectedRecipe] = useState("");
   const filtered = useMemo(() => products.filter(p => (p.code + " " + p.name).toLowerCase().includes(query.toLowerCase())), [products, query]);
 
-  const updateLabel = (field: keyof LabelData, value: string) => setLabelData(current => ({ ...current, [field]: value }));
+  const updateLabel = <K extends keyof LabelData>(field: K, value: LabelData[K]) => setLabelData(current => ({ ...current, [field]: value }));
   const saveRecipe = () => {
     if (!recipeName.trim()) { setNotice("Informe um nome para salvar esta receita."); return; }
     const recipe = { id: Date.now(), name: recipeName.trim(), data: { ...labelData } };
