@@ -92,7 +92,7 @@ export default function App() {
               <label className="field">Operador<input value={labelData.operator} onChange={e=>updateLabel("operator",e.target.value)} placeholder="Nome do operador"/></label>
               <label className="field">Identificação<select value={labelData.codeType} onChange={e=>updateLabel("codeType",e.target.value as "barcode"|"qr")}><option value="barcode">Código de barras</option><option value="qr">QR Code</option></select></label>
             </div>
-            <button className="primary full" onClick={()=>setNotice("Pré-visualização atualizada. O envio físico será habilitado após configurar o agente Windows e validar a linguagem da Argox.")}><Printer size={17}/> Atualizar pré-visualização</button>
+            <div className="print-actions"><button className="secondary" type="button" onClick={()=>setNotice("Pré-visualização atualizada. Confira os dados antes de imprimir.")}>Atualizar pré-visualização</button><button className="primary" type="button" onClick={()=>window.print()}><Printer size={17}/> Imprimir etiqueta</button></div>
           </div><div className="panel preview-panel"><div className="panel-head"><div><h3>Pré-visualização</h3><p>Modelo Trópicos · 100 × 150 mm</p></div><span className="preview-badge">100 × 150 mm</span></div>
             <div className="print-label formatura-label live-label">
               <div className="tropicos-logo"><strong>TRÓPICOS</strong><small>INDUSTRIAL</small></div>
