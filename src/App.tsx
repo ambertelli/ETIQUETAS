@@ -24,12 +24,19 @@ export default function App({ role }: { role: UserRole }) {
   const [query, setQuery] = useState("");
   const [productCode, setProductCode] = useState("");
   const [productName, setProductName] = useState("");
-  const [notice, setNotice] = useState("Preencha os dados da etiqueta ou selecione uma receita salva. As receitas ficam armazenadas neste navegador.");
+  const [notice, setNotice] = useState("Preencha os dados da etiqueta ou selecione uma receita compartilhada.");
   const emptyLabel: LabelData = { customer: "", paperType: "", lot: "", date: new Date().toLocaleDateString("pt-BR"), shift: "", bobNumber: "", measure: "", weight: "", operator: "", codeType: "barcode" };
   const [labelData, setLabelData] = useState<LabelData>(emptyLabel);
   const [recipes, setRecipes] = useState<Recipe[]>([]);
   const [recipeName, setRecipeName] = useState("");
   const [selectedRecipe, setSelectedRecipe] = useState("");
+  const [sequenceStartNumber, setSequenceStartNumber] = useState("");
+  const [sequenceSummary, setSequenceSummary] = useState("Sequência ainda não configurada para este mês.");
+  const [sequenceLoading, setSequenceLoading] = useState(false);
+  const [emitting, setEmitting] = useState(false);
+  const currentSequenceDate = new Date();
+  const currentSequenceYear = currentSequenceDate.getFullYear();
+  const currentSequenceMonth = currentSequenceDate.getMonth() + 1;
   const filtered = useMemo(() => products.filter(p => (p.code + " " + p.name).toLowerCase().includes(query.toLowerCase())), [products, query]);
 
   useEffect(() => {
@@ -54,6 +61,81 @@ export default function App({ role }: { role: UserRole }) {
     loadSharedRecipes();
     return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (role !== "admin") return;
+    let active = true;
+    async function loadSequence() {
+      const { data, error } = await supabase
+        .from("monthly_sequences")
+        .select("start_number, next_number")
+        .eq("sequence_year", currentSequenceYear)
+        .eq("sequence_month", currentSequenceMonth)
+        .maybeSingle();
+      if (!active) return;
+      if (error) {
+        setSequenceSummary("Não foi possível consultar a sequência mensal.");
+      } else if (data) {
+        setSequenceStartNumber(String(data.start_number));
+        setSequenceSummary("Próximo número disponível: " + data.next_number);
+      } else {
+        setSequenceSummary("Sequência ainda não configurada para este mês.");
+      }
+    }
+    loadSequence();
+    return () => { active = false; };
+  }, [role, currentSequenceYear, currentSequenceMonth]);
+
+  const configureSequence = async () => {
+    const initial = Number(sequenceStartNumber);
+    if (!Number.isSafeInteger(initial) || initial < 0) {
+      setNotice("Informe um número inicial válido para a sequência.");
+      return;
+    }
+    setSequenceLoading(true);
+    const { error } = await supabase.rpc("configure_monthly_sequence", {
+      p_year: currentSequenceYear,
+      p_month: currentSequenceMonth,
+      p_start_number: initial,
+    });
+    if (error) {
+      setNotice("Não foi possível configurar a sequência: " + error.message);
+    } else {
+      setSequenceSummary("Próximo número disponível: " + initial);
+      setNotice("Sequência mensal configurada. O número só avançará quando uma etiqueta for emitida.");
+    }
+    setSequenceLoading(false);
+  };
+
+  const emitLabel = async () => {
+    if (!labelData.customer.trim() || !labelData.paperType.trim() || !labelData.lot.trim()) {
+      setNotice("Preencha Cliente, Tipo de papel e Lote antes de emitir a etiqueta.");
+      return;
+    }
+    setEmitting(true);
+    const { data, error } = await supabase.rpc("emit_label", {
+      p_recipe_id: selectedRecipe || null,
+      p_label_data: { ...labelData },
+    });
+    if (error) {
+      setNotice("Não foi possível emitir a etiqueta: " + error.message);
+      setEmitting(false);
+      return;
+    }
+    const issued = Array.isArray(data) ? data[0] : data;
+    if (!issued?.bobina_number) {
+      setNotice("O banco não retornou o número da etiqueta. Nenhuma impressão foi iniciada.");
+      setEmitting(false);
+      return;
+    }
+    const number = String(issued.bobina_number);
+    setLabelData(current => ({ ...current, bobNumber: number }));
+    setNotice("Etiqueta " + number + " emitida e registrada na fila compartilhada. A impressão física será ativada quando o computador servidor estiver configurado.");
+    if (role === "admin") {
+      setSequenceSummary("Próximo número disponível: " + (Number(issued.bobina_number) + 1));
+    }
+    setEmitting(false);
+  };
 
   const updateLabel = <K extends keyof LabelData>(field: K, value: LabelData[K]) => setLabelData(current => ({ ...current, [field]: value }));
   const saveRecipe = async () => {
@@ -118,19 +200,19 @@ export default function App({ role }: { role: UserRole }) {
         </>}
         {section === "Produtos" && <><div className="section-heading"><div><h3>Cadastro de produtos</h3><p>Catálogo utilizado no preenchimento das etiquetas</p></div></div><div className="panel"><form className="product-form" onSubmit={addProduct}><label>Código<input value={productCode} onChange={e=>setProductCode(e.target.value)} placeholder="Ex.: TRP-002" required/></label><label>Descrição do produto<input value={productName} onChange={e=>setProductName(e.target.value)} placeholder="Nome ou descrição" required/></label><button className="primary"><Plus size={17}/> Adicionar produto</button></form><div className="table-toolbar"><div><b>Produtos cadastrados</b><span>{products.length} registros de demonstração</span></div><div className="searchbox"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar produto"/></div></div><div className="table-wrap"><table><thead><tr><th>CÓDIGO</th><th>DESCRIÇÃO</th><th>UNIDADE</th><th>STATUS</th></tr></thead><tbody>{filtered.map(p=><tr key={p.id}><td className="mono">{p.code}</td><td><b>{p.name}</b></td><td>{p.unit}</td><td><span className="pill active-pill">Cadastrado</span></td></tr>)}</tbody></table></div></div></>}
         {section === "Modelos" && <><div className="section-heading"><div><h3>Modelos de etiquetas</h3><p>Dimensões configuráveis — nenhum tamanho é fixado no sistema</p></div><button className="primary" onClick={()=>setNotice("O editor visual de modelos será implementado na próxima etapa.")}><Plus size={17}/> Novo modelo</button></div><div className="model-grid">{models.map(m=><div className="panel model-card" key={m.id}><div className="model-top"><div className="model-icon"><Tag/></div><span className="pill active-pill">Modelo base</span></div><h3>{m.name}</h3><p>{m.purpose}</p><div className="dimensions"><span><b>{m.width} × {m.height} mm</b><small>Formato inicial configurado</small></span><FileText size={20}/></div><button className="secondary" onClick={()=>setNotice("A edição de campos e layout será liberada na etapa do editor.")}>Configurar modelo</button></div>)}</div></>}
-        {section === "Imprimir" && <><div className="section-heading"><div><h3>Central de impressão</h3><p>Preenchimento pelo operador · etiqueta 100 × 150 mm</p></div></div><div className="print-layout"><div className="panel"><h3>Dados da etiqueta</h3>
+        {section === "Imprimir" && <><div className="section-heading"><div><h3>Central de impressão</h3><p>Preenchimento pelo operador · etiqueta 100 × 150 mm</p></div></div>{role === "admin" && <div className="panel" style={{ marginBottom: 15 }}><h3>Numeração mensal · {String(currentSequenceMonth).padStart(2, "0")}/{currentSequenceYear}</h3><p style={{ color: "#81909d", fontSize: 11 }}>{sequenceSummary}</p><div style={{ display: "flex", gap: 10, alignItems: "end", flexWrap: "wrap" }}><label className="field" style={{ flex: "1 1 180px", marginTop: 0 }}>Número inicial do mês<input type="number" min="0" step="1" value={sequenceStartNumber} onChange={e => setSequenceStartNumber(e.target.value)} placeholder="Ex.: 1500" /></label><button className="secondary" type="button" disabled={sequenceLoading} onClick={configureSequence}>{sequenceLoading ? "Salvando..." : "Configurar sequência"}</button></div><small style={{ color: "#8795a2", display: "block", marginTop: 8 }}>A sequência é compartilhada entre todos os dispositivos. Depois da primeira emissão, não será possível reiniciar o mês.</small></div>}<div className="print-layout"><div className="panel"><h3>Dados da etiqueta</h3>
             <div className="recipe-tools"><label className="field">Receita cadastrada<select value={selectedRecipe} onChange={e=>loadRecipe(e.target.value)}><option value="">Preencher manualmente</option>{recipes.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>{role === "admin" && <div className="recipe-save"><input value={recipeName} onChange={e=>setRecipeName(e.target.value)} placeholder="Nome da receita (ex.: Papel kraft cliente X)"/><button className="secondary" type="button" onClick={saveRecipe}>Salvar receita compartilhada</button></div>}<small>Salve combinações frequentes. Ao carregar uma receita, você poderá trocar o número da bobina e o peso.</small></div>
             <div className="label-fields">
               <label className="field">Cliente<input value={labelData.customer} onChange={e=>updateLabel("customer",e.target.value)} placeholder="Nome do cliente"/></label>
               <label className="field">Tipo de papel<input value={labelData.paperType} onChange={e=>updateLabel("paperType",e.target.value)} placeholder="Tipo de papel"/></label>
               <label className="field">Lote (Nº BOB MP3)<input value={labelData.lot} onChange={e=>updateLabel("lot",e.target.value)} placeholder="Número do lote"/></label>
               <div className="two-fields"><label className="field">Data<input value={labelData.date} onChange={e=>updateLabel("date",e.target.value)} placeholder="DD/MM/AAAA"/></label><label className="field">Turno<input value={labelData.shift} onChange={e=>updateLabel("shift",e.target.value)} placeholder="Ex.: A"/></label></div>
-              <label className="field">Nº Bobina formatada<input value={labelData.bobNumber} onChange={e=>updateLabel("bobNumber",e.target.value)} placeholder="Número da bobina"/></label>
+              <label className="field">Nº Bobina formatada<input value={labelData.bobNumber} readOnly placeholder="Gerado automaticamente ao emitir"/></label>
               <div className="two-fields"><label className="field">Medida<input value={labelData.measure} onChange={e=>updateLabel("measure",e.target.value)} placeholder="Ex.: 1200 mm"/></label><label className="field">Peso<input value={labelData.weight} onChange={e=>updateLabel("weight",e.target.value)} placeholder="Ex.: 250 kg"/></label></div>
               <label className="field">Operador<input value={labelData.operator} onChange={e=>updateLabel("operator",e.target.value)} placeholder="Nome do operador"/></label>
               <label className="field">Identificação<select value={labelData.codeType} onChange={e=>updateLabel("codeType",e.target.value as "barcode"|"qr")}><option value="barcode">Código de barras</option><option value="qr">QR Code</option></select></label>
             </div>
-            <div className="print-actions"><button className="secondary" type="button" onClick={()=>setNotice("Pré-visualização atualizada. Confira os dados antes de imprimir.")}>Atualizar pré-visualização</button><button className="primary" type="button" onClick={()=>window.print()}><Printer size={17}/> Imprimir etiqueta</button></div>
+            <div className="print-actions"><button className="secondary" type="button" onClick={()=>setNotice("Pré-visualização atualizada. Confira os dados antes de emitir.")}>Atualizar pré-visualização</button><button className="primary" type="button" disabled={emitting} onClick={emitLabel}><Printer size={17}/> {emitting ? "Emitindo..." : "Emitir etiqueta"}</button></div>
           </div><div className="panel preview-panel"><div className="panel-head"><div><h3>Pré-visualização</h3><p>Modelo Trópicos · 100 × 150 mm</p></div><span className="preview-badge">100 × 150 mm</span></div>
             <div className="print-label formatura-label live-label">
               <div className="tropicos-logo"><strong>TRÓPICOS</strong><small>INDUSTRIAL</small></div>
