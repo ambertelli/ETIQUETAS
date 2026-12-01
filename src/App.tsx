@@ -141,6 +141,15 @@ export default function App({ role }: { role: UserRole }) {
   const saveRecipe = async () => {
     if (role !== "admin") { setNotice("Somente o administrador pode cadastrar receitas compartilhadas."); return; }
     if (!recipeName.trim()) { setNotice("Informe um nome para salvar esta receita."); return; }
+    const missingFields = [
+      !labelData.customer.trim() && "Cliente",
+      !labelData.paperType.trim() && "Tipo de papel",
+      !labelData.lot.trim() && "Lote (Nº BOB MP3)",
+    ].filter(Boolean);
+    if (missingFields.length) {
+      setNotice("Preencha antes de salvar a receita: " + missingFields.join(", ") + ".");
+      return;
+    }
     const { data: userData, error: userError } = await supabase.auth.getUser();
     if (userError || !userData.user) { setNotice("Sessão expirada. Entre novamente no sistema."); return; }
     const { data, error } = await supabase
