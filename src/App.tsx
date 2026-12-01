@@ -1,8 +1,12 @@
 import { useMemo, useState } from "react";
-import { Barcode, Boxes, ClipboardList, FileText, LayoutDashboard, Package, Plus, Printer, Search, Settings2, Tag, Trash2 } from "lucide-react";
+import { Boxes, ClipboardList, FileText, LayoutDashboard, Package, Plus, Printer, Search, Settings2, Tag } from "lucide-react";
+import Barcode from "react-barcode";
+import { QRCodeSVG } from "qrcode.react";
 
 type Product = { id: number; code: string; name: string; unit: string; };
 type LabelModel = { id: number; name: string; width: number; height: number; purpose: string; };
+type LabelData = { customer: string; paperType: string; lot: string; date: string; shift: string; bobNumber: string; measure: string; weight: string; operator: string; codeType: "barcode" | "qr"; };
+type Recipe = { id: number; name: string; data: LabelData; };
 
 const initialProducts: Product[] = [
   { id: 1, code: "TRP-001", name: "Produto de demonstração", unit: "UN" },
@@ -19,9 +23,28 @@ export default function App() {
   const [query, setQuery] = useState("");
   const [productCode, setProductCode] = useState("");
   const [productName, setProductName] = useState("");
-  const [notice, setNotice] = useState("Ambiente inicial de demonstração. Os dados ainda ficam somente neste navegador.");
+  const [notice, setNotice] = useState("Preencha os dados da etiqueta ou selecione uma receita salva. As receitas ficam armazenadas neste navegador.");
+  const emptyLabel: LabelData = { customer: "", paperType: "", lot: "", date: new Date().toLocaleDateString("pt-BR"), shift: "", bobNumber: "", measure: "", weight: "", operator: "", codeType: "barcode" };
+  const [labelData, setLabelData] = useState<LabelData>(emptyLabel);
+  const [recipes, setRecipes] = useState<Recipe[]>(() => { try { return JSON.parse(localStorage.getItem("tropicos-label-recipes") || "[]"); } catch { return []; } });
+  const [recipeName, setRecipeName] = useState("");
+  const [selectedRecipe, setSelectedRecipe] = useState("");
   const filtered = useMemo(() => products.filter(p => (p.code + " " + p.name).toLowerCase().includes(query.toLowerCase())), [products, query]);
 
+  const updateLabel = (field: keyof LabelData, value: string) => setLabelData(current => ({ ...current, [field]: value }));
+  const saveRecipe = () => {
+    if (!recipeName.trim()) { setNotice("Informe um nome para salvar esta receita."); return; }
+    const recipe = { id: Date.now(), name: recipeName.trim(), data: { ...labelData } };
+    const next = [...recipes, recipe];
+    setRecipes(next); localStorage.setItem("tropicos-label-recipes", JSON.stringify(next));
+    setSelectedRecipe(String(recipe.id)); setRecipeName("");
+    setNotice("Receita salva neste navegador. Ao selecioná-la, os campos serão preenchidos e você poderá alterar principalmente o número da bobina e o peso.");
+  };
+  const loadRecipe = (id: string) => {
+    setSelectedRecipe(id);
+    const recipe = recipes.find(item => String(item.id) === id);
+    if (recipe) { setLabelData({ ...recipe.data, date: new Date().toLocaleDateString("pt-BR"), bobNumber: "", weight: "" }); setNotice("Receita carregada. Atualize o número da bobina e o peso para esta produção."); }
+  };
   const addProduct = (event: React.FormEvent) => {
     event.preventDefault();
     if (!productCode.trim() || !productName.trim()) return;
@@ -57,15 +80,32 @@ export default function App() {
         </>}
         {section === "Produtos" && <><div className="section-heading"><div><h3>Cadastro de produtos</h3><p>Catálogo utilizado no preenchimento das etiquetas</p></div></div><div className="panel"><form className="product-form" onSubmit={addProduct}><label>Código<input value={productCode} onChange={e=>setProductCode(e.target.value)} placeholder="Ex.: TRP-002" required/></label><label>Descrição do produto<input value={productName} onChange={e=>setProductName(e.target.value)} placeholder="Nome ou descrição" required/></label><button className="primary"><Plus size={17}/> Adicionar produto</button></form><div className="table-toolbar"><div><b>Produtos cadastrados</b><span>{products.length} registros de demonstração</span></div><div className="searchbox"><Search size={16}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Buscar produto"/></div></div><div className="table-wrap"><table><thead><tr><th>CÓDIGO</th><th>DESCRIÇÃO</th><th>UNIDADE</th><th>STATUS</th></tr></thead><tbody>{filtered.map(p=><tr key={p.id}><td className="mono">{p.code}</td><td><b>{p.name}</b></td><td>{p.unit}</td><td><span className="pill active-pill">Cadastrado</span></td></tr>)}</tbody></table></div></div></>}
         {section === "Modelos" && <><div className="section-heading"><div><h3>Modelos de etiquetas</h3><p>Dimensões configuráveis — nenhum tamanho é fixado no sistema</p></div><button className="primary" onClick={()=>setNotice("O editor visual de modelos será implementado na próxima etapa.")}><Plus size={17}/> Novo modelo</button></div><div className="model-grid">{models.map(m=><div className="panel model-card" key={m.id}><div className="model-top"><div className="model-icon"><Tag/></div><span className="pill active-pill">Modelo base</span></div><h3>{m.name}</h3><p>{m.purpose}</p><div className="dimensions"><span><b>{m.width} × {m.height} mm</b><small>Formato inicial configurado</small></span><FileText size={20}/></div><button className="secondary" onClick={()=>setNotice("A edição de campos e layout será liberada na etapa do editor.")}>Configurar modelo</button></div>)}</div></>}
-        {section === "Imprimir" && <><div className="section-heading"><div><h3>Central de impressão</h3><p>Prepare os dados antes de enviar à impressora local</p></div></div><div className="print-layout"><div className="panel"><h3>Dados da etiqueta</h3><label className="field">Produto<select><option>Selecione um produto</option>{products.map(p=><option key={p.id}>{p.code} — {p.name}</option>)}</select></label><label className="field">Modelo<select>{models.map(m=><option key={m.id}>{m.name} ({m.width} × {m.height} mm)</option>)}</select></label><div className="two-fields"><label className="field">Lote<input placeholder="Ex.: LT-2026-001"/></label><label className="field">Quantidade<input type="number" min="1" defaultValue="1"/></label></div><label className="field">Informações adicionais<input placeholder="Pedido, cliente, turno ou observação"/></label><button className="primary full" onClick={()=>setNotice("Pré-visualização demonstrativa. O envio físico será habilitado após instalar o agente Windows e configurar a linguagem da Argox.")}><Printer size={17}/> Pré-visualizar impressão</button></div><div className="panel preview-panel"><div className="panel-head"><div><h3>Pré-visualização</h3><p>Modelo de referência · 100 × 150 mm</p></div><span className="preview-badge">100 × 150 mm</span></div><div className="print-label formatura-label">
-              <div className="formatura-title">5493 - ETIQUETA FORMAT ADEIRA</div>
-              <div className="formatura-row"><b>DATA:</b><span className="blank-cell"></span><b>TURNO:</b><span className="blank-cell"></span></div>
-              <div className="formatura-row"><b>TIPO PAPEL:</b><span className="blank-cell"></span><b>LOTE (Nº BOB MP3):</b><span className="blank-cell"></span></div>
-              <div className="formatura-row"><b>Nº BOB FORMATADA:</b><span className="blank-cell"></span><b>PESO:</b><span className="blank-cell"></span></div>
-              <div className="formatura-row split-row"><div><b>MEDIDA:</b><span className="blank-cell"></span></div><div><b>CLIENTE:</b><span className="blank-cell"></span></div></div>
-              <div className="formatura-row operator-row"><b>OPERADOR:</b><span className="blank-cell"></span></div>
-              <div className="formatura-status"><b>STATUS:</b><span>□ APROVADA</span><span>□ REPROVADA</span></div>
-            </div><p className="preview-foot">Layout baseado na etiqueta enviada. Campos ficam em branco para preenchimento na operação; impressão física depende da configuração do agente e da Argox.</p></div></div></>}
+        {section === "Imprimir" && <><div className="section-heading"><div><h3>Central de impressão</h3><p>Preenchimento pelo operador · etiqueta 100 × 150 mm</p></div></div><div className="print-layout"><div className="panel"><h3>Dados da etiqueta</h3>
+            <div className="recipe-tools"><label className="field">Receita cadastrada<select value={selectedRecipe} onChange={e=>loadRecipe(e.target.value)}><option value="">Preencher manualmente</option>{recipes.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label><div className="recipe-save"><input value={recipeName} onChange={e=>setRecipeName(e.target.value)} placeholder="Nome da receita (ex.: Papel kraft cliente X)"/><button className="secondary" type="button" onClick={saveRecipe}>Salvar receita</button></div><small>Salve combinações frequentes. Ao carregar uma receita, você poderá trocar o número da bobina e o peso.</small></div>
+            <div className="label-fields">
+              <label className="field">Cliente<input value={labelData.customer} onChange={e=>updateLabel("customer",e.target.value)} placeholder="Nome do cliente"/></label>
+              <label className="field">Tipo de papel<input value={labelData.paperType} onChange={e=>updateLabel("paperType",e.target.value)} placeholder="Tipo de papel"/></label>
+              <label className="field">Lote (Nº BOB MP3)<input value={labelData.lot} onChange={e=>updateLabel("lot",e.target.value)} placeholder="Número do lote"/></label>
+              <div className="two-fields"><label className="field">Data<input value={labelData.date} onChange={e=>updateLabel("date",e.target.value)} placeholder="DD/MM/AAAA"/></label><label className="field">Turno<input value={labelData.shift} onChange={e=>updateLabel("shift",e.target.value)} placeholder="Ex.: A"/></label></div>
+              <label className="field">Nº Bobina formatada<input value={labelData.bobNumber} onChange={e=>updateLabel("bobNumber",e.target.value)} placeholder="Número da bobina"/></label>
+              <div className="two-fields"><label className="field">Medida<input value={labelData.measure} onChange={e=>updateLabel("measure",e.target.value)} placeholder="Ex.: 1200 mm"/></label><label className="field">Peso<input value={labelData.weight} onChange={e=>updateLabel("weight",e.target.value)} placeholder="Ex.: 250 kg"/></label></div>
+              <label className="field">Operador<input value={labelData.operator} onChange={e=>updateLabel("operator",e.target.value)} placeholder="Nome do operador"/></label>
+              <label className="field">Identificação<select value={labelData.codeType} onChange={e=>updateLabel("codeType",e.target.value as "barcode"|"qr")}><option value="barcode">Código de barras</option><option value="qr">QR Code</option></select></label>
+            </div>
+            <button className="primary full" onClick={()=>setNotice("Pré-visualização atualizada. O envio físico será habilitado após configurar o agente Windows e validar a linguagem da Argox.")}><Printer size={17}/> Atualizar pré-visualização</button>
+          </div><div className="panel preview-panel"><div className="panel-head"><div><h3>Pré-visualização</h3><p>Modelo Trópicos · 100 × 150 mm</p></div><span className="preview-badge">100 × 150 mm</span></div>
+            <div className="print-label formatura-label live-label">
+              <div className="tropicos-logo"><strong>TRÓPICOS</strong><small>INDUSTRIAL</small></div>
+              <div className="formatura-title">ETIQUETA DE BOBINA FORMATADA</div>
+              <div className="label-data-row"><b>CLIENTE</b><span>{labelData.customer || " "}</span></div>
+              <div className="label-data-row"><b>TIPO DE PAPEL</b><span>{labelData.paperType || " "}</span></div>
+              <div className="label-data-row"><b>LOTE (Nº BOB MP3)</b><span>{labelData.lot || " "}</span></div>
+              <div className="label-data-row two"><div><b>DATA</b><span>{labelData.date || " "}</span></div><div><b>TURNO</b><span>{labelData.shift || " "}</span></div></div>
+              <div className="label-data-row"><b>Nº BOBINA FORMATADA</b><span>{labelData.bobNumber || " "}</span></div>
+              <div className="label-data-row two"><div><b>MEDIDA</b><span>{labelData.measure || " "}</span></div><div><b>PESO</b><span>{labelData.weight || " "}</span></div></div>
+              <div className="label-data-row"><b>OPERADOR</b><span>{labelData.operator || " "}</span></div>
+              <div className="label-code">{labelData.codeType === "barcode" ? <Barcode value={labelData.bobNumber || labelData.lot || "TROPICOS"} format="CODE128" height={38} width={1.35} fontSize={10} margin={2} /> : <QRCodeSVG value={JSON.stringify({ cliente:labelData.customer, lote:labelData.lot, bobina:labelData.bobNumber, peso:labelData.weight, data:labelData.date })} size={88} level="M"/>}</div>
+            </div><p className="preview-foot">A pré-visualização acompanha os campos preenchidos. A impressão real ainda depende da configuração e validação da Argox OS-2140.</p></div></div></>}
         {section === "Histórico" && <div className="empty-state panel"><div className="empty-icon"><ClipboardList size={28}/></div><h3>Nenhuma impressão registrada</h3><p>Quando o agente de impressão estiver conectado, os trabalhos enviados aparecerão aqui.</p><button className="secondary" onClick={()=>setSection("Imprimir")}>Ir para impressão</button></div>}
         <footer>ETIQUETAS INDUSTRIAIS · TRÓPICOS <span>Versão inicial 0.1.0</span></footer>
       </div>
