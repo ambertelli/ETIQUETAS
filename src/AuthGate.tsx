@@ -91,7 +91,7 @@ export default function AuthGate() {
 
   if (session && profile) {
     return <>
-      <App />
+      <App role={profile.role} />
       <div style={styles.account}>
         <span style={styles.accountText}>{profile.display_name || session.user.email} · {profile.role === "admin" ? "Administrador" : "Operador"}</span>
         <button style={styles.logout} onClick={signOut} disabled={working} title="Sair do sistema"><LogOut size={15} /> Sair</button>
