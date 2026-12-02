@@ -5,7 +5,7 @@ Esta versão faz somente diagnóstico local. **Não imprime, não acessa a fila 
 ## O que verifica
 
 - Nome do computador e versão do Windows.
-- Conectividade HTTPS com o endpoint público de saúde do Supabase Auth.
+- Conectividade HTTPS com o endpoint público de saúde do Supabase Auth, enviando a chave pública anon/publishable no cabeçalho `apikey`.
 - Presença da impressora Windows `Argox OS-2140 PPLA`, lendo nome, driver, porta, compartilhamento e status via `Get-Printer`.
 
 ## O que NÃO faz
@@ -15,29 +15,31 @@ Esta versão faz somente diagnóstico local. **Não imprime, não acessa a fila 
 - Não chama `emit_label`.
 - Não reivindica, atualiza ou conclui trabalhos.
 - Não envia comandos ao spooler para imprimir.
-- Não usa `service_role`, senha, token do agente ou qualquer chave secreta.
+- Não usa `service_role`, secret key, senha ou token do agente. A chave anon/publishable é a chave pública destinada a chamadas do cliente.
 
 ## Requisitos
 
 - Windows 10/11.
 - Node.js 20 ou superior.
 - A impressora deve estar instalada no Windows para que a consulta local possa encontrá-la.
+- A chave pública anon/publishable do projeto Supabase, disponível em Project Settings → API Keys (ou na seção API do projeto, conforme a interface).
 
 ## Executar no computador Conversao
 
-Abra PowerShell na pasta `agent-windows`:
+Abra PowerShell na pasta `agent-windows`. Configure as variáveis na sessão atual:
 
 ```powershell
 $env:SUPABASE_URL = "https://eoakhhfoyxiczggzigig.supabase.co"
+$env:SUPABASE_ANON_KEY = "COLE_AQUI_A_CHAVE_PUBLICA_ANON_OU_PUBLISHABLE"
 $env:PRINTER_NAME = "Argox OS-2140 PPLA"
 npm run dry-run
 ```
 
-O script usa apenas variáveis de ambiente desta sessão. O arquivo `.env.example` serve como referência de configuração; esta versão ainda não carrega arquivos `.env` automaticamente.
+Use somente a chave pública anon/publishable. **Nunca** use `service_role`, `secret key`, senha ou token privado. Não publique a chave em logs, capturas de tela ou no repositório. O script usa apenas variáveis de ambiente desta sessão; o arquivo `.env.example` serve como referência e não é carregado automaticamente.
 
 ## Resultado esperado
 
-O relatório mostra o nome do computador, a conectividade HTTPS com Supabase e os dados da impressora encontrada pelo Windows. Se algum teste falhar, o programa informa qual item precisa ser verificado. Um HTTP diferente de sucesso será apresentado para diagnóstico, sem tentativa de autenticação ou de acesso à fila.
+O relatório mostra o nome do computador, o status HTTP do endpoint de saúde do Supabase e os dados da impressora encontrada pelo Windows. Com a chave pública válida, espera-se HTTP 200. Se algum teste falhar, o programa informa qual item precisa ser verificado.
 
 ## Próxima etapa (ainda não incluída)
 
