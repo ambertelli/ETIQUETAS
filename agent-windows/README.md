@@ -44,3 +44,39 @@ O relatório mostra o nome do computador, o status HTTP do endpoint de saúde do
 ## Próxima etapa (ainda não incluída)
 
 Após validar este diagnóstico, será necessário preparar uma verificação autenticada e estritamente somente leitura no servidor antes de qualquer operação de fila. O uso de `claim` altera a fila e cria uma tentativa, portanto não será usado em modo dry-run. A ativação de reivindicação, conclusão de trabalhos e impressão física exigirá etapas próprias de revisão e autorização.
+
+## Consulta da fila — somente leitura (etapa preparada)
+
+O comando `queue-status` consulta somente contagens agregadas por situação
+(`pending`, `printed`, `failed`, `cancelled` e `uncertain`). Ele não retorna
+nomes de clientes, dados das etiquetas ou números de bobina e não reivindica nem
+altera trabalhos.
+
+**Esta função ainda precisa ser configurada e implantada no Supabase antes do uso.**
+Não execute o comando até que a Edge Function `print-agent` tenha sido implantada
+com os secrets configurados no servidor.
+
+Secrets que devem existir somente no Supabase:
+- `PRINT_AGENT_TOKEN`: token privado forte, criado e guardado pelo administrador.
+- `SUPABASE_SERVICE_ROLE_KEY`: chave privada usada exclusivamente pela Edge Function.
+- `SUPABASE_URL`: URL do projeto.
+
+No computador Windows, configure somente a chave pública e o token privado do agente
+na sessão do PowerShell. Nunca grave o token privado no repositório ou em arquivos
+compartilhados, e nunca use a service_role no Windows:
+
+```powershell
+$env:SUPABASE_URL = "https://eoakhhfoyxiczggzigig.supabase.co"
+$env:SUPABASE_ANON_KEY = "SUA_CHAVE_PUBLICA_ANON_OU_PUBLISHABLE"
+$env:PRINT_AGENT_TOKEN = "TOKEN_PRIVADO_FORNECIDO_PELO_ADMINISTRADOR"
+npm run queue-status
+```
+
+A função valida o token privado antes de executar a consulta. A configuração
+`supabase/config.toml` desativa a validação JWT automática do gateway somente para
+essa função; a proteção passa a ser a validação do token privado no código da função.
+A chave service_role permanece exclusivamente no servidor.
+
+O comando `dry-run` continua separado e não consulta a fila. A consulta agregada
+também não é teste de impressão física nem autorização para ativar a impressão.
+
