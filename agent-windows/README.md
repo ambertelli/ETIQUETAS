@@ -28,13 +28,12 @@ Esta versão faz somente diagnóstico local. **Não imprime, não acessa a fila 
 Abra PowerShell na pasta `agent-windows`:
 
 ```powershell
-Copy-Item .env.example .env
 $env:SUPABASE_URL = "https://eoakhhfoyxiczggzigig.supabase.co"
 $env:PRINTER_NAME = "Argox OS-2140 PPLA"
 npm run dry-run
 ```
 
-O script usa apenas variáveis de ambiente desta sessão. O arquivo `.env` está ignorado pelo Git e não é necessário para esta primeira execução.
+O script usa apenas variáveis de ambiente desta sessão. O arquivo `.env.example` serve como referência de configuração; esta versão ainda não carrega arquivos `.env` automaticamente.
 
 ## Resultado esperado
 
