@@ -83,7 +83,7 @@ begin
   if p_agent_id is null or length(trim(p_agent_id)) < 1 or length(p_agent_id) > 100 then
     raise exception 'Identificação do agente inválida.';
   end if;
-  if p_lease_seconds < 30 or p_lease_seconds > 300 then
+  if p_lease_seconds is null or p_lease_seconds < 30 or p_lease_seconds > 300 then
     raise exception 'Prazo de lease inválido.';
   end if;
 
@@ -157,7 +157,7 @@ declare
   v_attempt_id uuid;
   v_status text;
 begin
-  if p_result not in ('printed', 'failed', 'uncertain') then
+  if p_result is null or p_result not in ('printed', 'failed', 'uncertain') then
     raise exception 'Resultado de impressão inválido.';
   end if;
 
@@ -169,6 +169,7 @@ begin
      and a.status = 'claimed'
      and j.agent_lease_token = p_lease_token
      and j.print_status = 'pending'
+     and j.lease_expires_at > clock_timestamp()
    for update of a, j;
 
   if v_attempt_id is null then
