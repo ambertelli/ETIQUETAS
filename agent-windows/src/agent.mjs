@@ -39,7 +39,7 @@ async function checkSupabase() {
       method: "GET",
       signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: {
-        "User-Agent": "Tropicos-Print-Agent-DryRun/0.2.0",
+        "User-Agent": "Tropicos-Print-Agent-DryRun/0.3.0",
         "apikey": SUPABASE_ANON_KEY
       }
     });
