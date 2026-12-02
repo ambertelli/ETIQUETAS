@@ -1,0 +1,13 @@
+{
+  "name": "tropicos-print-agent",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Agente Windows Trópicos — diagnóstico seguro sem impressão",
+  "scripts": {
+    "dry-run": "node src/agent.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
