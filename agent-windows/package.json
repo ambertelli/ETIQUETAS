@@ -1,11 +1,12 @@
 {
   "name": "tropicos-print-agent",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Agente Windows Trópicos — diagnóstico seguro sem impressão",
+  "description": "Agente Windows Trópicos — diagnóstico e consulta agregada da fila somente leitura",
   "scripts": {
-    "dry-run": "node src/agent.mjs"
+    "dry-run": "node src/agent.mjs",
+    "queue-status": "node src/queue-status.mjs"
   },
   "engines": {
     "node": ">=20"
