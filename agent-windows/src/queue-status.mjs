@@ -2,7 +2,7 @@ import process from "node:process";
 
 const SUPABASE_URL = (process.env.SUPABASE_URL ?? "").trim().replace(/\/+$/, "");
 const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY ?? "").trim();
-const PRINT_AGENT_TOKEN = (process.env.PRINT_AGENT_TOKEN ?? "").trim();
+const PRINT_AGENT_STATUS_TOKEN = (process.env.PRINT_AGENT_STATUS_TOKEN ?? "").trim();
 const TIMEOUT_MS = 10000;
 
 function fail(message) {
@@ -13,8 +13,8 @@ function fail(message) {
 async function main() {
   console.log("Trópicos — Verificação da fila (SOMENTE LEITURA)");
 
-  if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !PRINT_AGENT_TOKEN) {
-    fail("Configure SUPABASE_URL, SUPABASE_ANON_KEY e PRINT_AGENT_TOKEN nesta sessão.");
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY || !PRINT_AGENT_STATUS_TOKEN) {
+    fail("Configure SUPABASE_URL, SUPABASE_ANON_KEY e PRINT_AGENT_STATUS_TOKEN nesta sessão.");
     return;
   }
 
@@ -31,13 +31,13 @@ async function main() {
   }
 
   try {
-    const response = await fetch(`${SUPABASE_URL}/functions/v1/print-agent`, {
+    const response = await fetch(`${SUPABASE_URL}/functions/v1/print-agent-status`, {
       method: "POST",
       signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: {
         "Content-Type": "application/json",
         "apikey": SUPABASE_ANON_KEY,
-        "x-agent-token": PRINT_AGENT_TOKEN,
+        "x-agent-token": PRINT_AGENT_STATUS_TOKEN,
         "User-Agent": "Tropicos-Print-Agent-QueueReadOnly/0.3.0"
       },
       body: JSON.stringify({ action: "queue_status" })
