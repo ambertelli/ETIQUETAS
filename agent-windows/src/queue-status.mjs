@@ -1,6 +1,7 @@
 import process from "node:process";
+import { validateQueueStatusPayload } from "./queue-status-validation.mjs";
 
-const SUPABASE_URL = (process.env.SUPABASE_URL ?? "").trim().replace(/\/+$/, "");
+const SUPABASE_URL = (process.env.SUPABASE_URL ?? "").trim().replace(/\\/+$/, "");
 const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY ?? "").trim();
 const PRINT_AGENT_STATUS_TOKEN = (process.env.PRINT_AGENT_STATUS_TOKEN ?? "").trim();
 const TIMEOUT_MS = 10000;
@@ -36,9 +37,9 @@ async function main() {
       signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: {
         "Content-Type": "application/json",
-        "apikey": SUPABASE_ANON_KEY,
+        apikey: SUPABASE_ANON_KEY,
         "x-agent-token": PRINT_AGENT_STATUS_TOKEN,
-        "User-Agent": "Tropicos-Print-Agent-QueueReadOnly/0.3.0"
+        "User-Agent": "Tropicos-Print-Agent-QueueReadOnly/0.4.0"
       },
       body: JSON.stringify({ action: "queue_status" })
     });
@@ -48,20 +49,16 @@ async function main() {
       fail(`servidor respondeu HTTP ${response.status}: ${payload.error ?? "falha sem detalhe"}`);
       return;
     }
-    if (payload.read_only !== true || !payload.queue || typeof payload.queue !== "object") {
-      fail("resposta inesperada; nenhum dado da fila será interpretado.");
+    const validation = validateQueueStatusPayload(payload);
+    if (!validation.valid) {
+      fail(`resposta inválida do servidor: ${validation.error}`);
       return;
     }
 
     console.log("[MODO] consulta agregada; nenhum trabalho será reivindicado ou alterado.");
     console.log("[FILA] contagem por situação:");
     for (const status of ["pending", "printed", "failed", "cancelled", "uncertain"]) {
-      const count = payload.queue[status];
-      if (!Number.isInteger(count) || count < 0) {
-        fail("contagem inválida recebida do servidor.");
-        return;
-      }
-      console.log(`  ${status}: ${count}`);
+      console.log(`  ${status}: ${payload.queue[status]}`);
     }
     console.log(`[TOTAL] ${payload.total}`);
     console.log(`[CONSULTADO EM] ${payload.checked_at}`);
