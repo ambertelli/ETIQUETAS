@@ -1,0 +1,5 @@
+[functions.print-agent]
+# A função valida PRINT_AGENT_TOKEN antes de processar qualquer ação.
+# A validação JWT do gateway fica desativada para permitir a chave publishable,
+# mas a função permanece protegida pelo token privado validado no servidor.
+verify_jwt = false
