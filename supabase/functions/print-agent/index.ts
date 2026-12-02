@@ -51,6 +51,25 @@ Deno.serve(async (req: Request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
+  if (payload.action === "queue_status") {
+    // Consulta agregada somente de leitura: não seleciona dados das etiquetas.
+    const statuses = ["pending", "printed", "failed", "cancelled", "uncertain"] as const;
+    const counts = await Promise.all(statuses.map(async (status) => {
+      const { count, error } = await supabase
+        .from("label_print_jobs")
+        .select("id", { count: "exact", head: true })
+        .eq("print_status", status);
+      if (error) throw new Error(`Falha ao contar status ${status}: ${error.message}`);
+      return [status, count ?? 0] as const;
+    }).map(async (promise) => promise));
+    return response({
+      read_only: true,
+      queue: Object.fromEntries(counts),
+      total: counts.reduce((sum, [, count]) => sum + count, 0),
+      checked_at: new Date().toISOString(),
+    });
+  }
+
   if (payload.action === "claim") {
     const agentId = typeof payload.agent_id === "string" ? payload.agent_id.trim() : "";
     if (!agentId || agentId.length > 100) return response({ error: "agent_id inválido." }, 400);
