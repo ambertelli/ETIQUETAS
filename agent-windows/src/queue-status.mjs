@@ -1,7 +1,7 @@
 import process from "node:process";
 import { validateQueueStatusPayload } from "./queue-status-validation.mjs";
 
-const SUPABASE_URL = (process.env.SUPABASE_URL ?? "").trim().replace(/\\/+$/, "");
+const SUPABASE_URL = (process.env.SUPABASE_URL ?? "").trim().replace(/\/+$/, "");
 const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY ?? "").trim();
 const PRINT_AGENT_STATUS_TOKEN = (process.env.PRINT_AGENT_STATUS_TOKEN ?? "").trim();
 const TIMEOUT_MS = 10000;
