@@ -224,7 +224,7 @@ export default function App({ role }: { role: UserRole }) {
             <div className="print-actions"><button className="secondary" type="button" onClick={()=>setNotice("Pré-visualização atualizada. Confira os dados antes de emitir.")}>Atualizar pré-visualização</button><button className="primary" type="button" disabled={emitting} onClick={emitLabel}><Printer size={17}/> {emitting ? "Emitindo..." : "Emitir etiqueta"}</button></div>
           </div><div className="panel preview-panel"><div className="panel-head"><div><h3>Pré-visualização</h3><p>Modelo Trópicos · 100 × 150 mm</p></div><span className="preview-badge">100 × 150 mm</span></div>
             <div className="print-label formatura-label live-label">
-              <div className="tropicos-logo"><strong>TRÓPICOS</strong><small>INDUSTRIAL</small></div>
+              <div className="tropicos-logo"><img src={`${import.meta.env.BASE_URL}Trópicos%20assinatura.jpg`} alt="Trópicos Industrial" /></div>
               <div className="formatura-title">ETIQUETA DE BOBINA FORMATADA</div>
               <div className="label-data-row"><b>CLIENTE</b><span>{labelData.customer || " "}</span></div>
               <div className="label-data-row"><b>TIPO DE PAPEL</b><span>{labelData.paperType || " "}</span></div>
