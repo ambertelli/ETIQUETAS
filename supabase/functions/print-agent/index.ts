@@ -54,18 +54,25 @@ Deno.serve(async (req: Request) => {
   if (payload.action === "queue_status") {
     // Consulta agregada somente de leitura: não seleciona dados das etiquetas.
     const statuses = ["pending", "printed", "failed", "cancelled", "uncertain"] as const;
-    const counts = await Promise.all(statuses.map(async (status) => {
+    const results = await Promise.all(statuses.map(async (status) => {
       const { count, error } = await supabase
         .from("label_print_jobs")
         .select("id", { count: "exact", head: true })
         .eq("print_status", status);
-      if (error) throw new Error(`Falha ao contar status ${status}: ${error.message}`);
-      return [status, count ?? 0] as const;
-    }).map(async (promise) => promise));
+      return { status, count: count ?? 0, error };
+    }));
+
+    const failed = results.find((item) => item.error);
+    if (failed?.error) {
+      return response({ error: "Não foi possível consultar as contagens da fila." }, 500);
+    }
+
+    const queue = Object.fromEntries(results.map(({ status, count }) => [status, count]));
+    const total = results.reduce((sum, item) => sum + item.count, 0);
     return response({
       read_only: true,
-      queue: Object.fromEntries(counts),
-      total: counts.reduce((sum, [, count]) => sum + count, 0),
+      queue,
+      total,
       checked_at: new Date().toISOString(),
     });
   }
