@@ -40,6 +40,21 @@ Deno.serve(async (req: Request) => {
     return response({ error: "Agente não autorizado." }, 401);
   }
 
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return response({ error: "Corpo JSON inválido." }, 400);
+  }
+  if (
+    body === null ||
+    typeof body !== "object" ||
+    Array.isArray(body) ||
+    (body as Record<string, unknown>).action !== "queue_status"
+  ) {
+    return response({ error: "Ação inválida. Use queue_status." }, 400);
+  }
+
   const supabase = createClient(supabaseUrl, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
