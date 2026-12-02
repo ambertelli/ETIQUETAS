@@ -16,6 +16,7 @@
   .live-label{position:absolute!important;left:0!important;top:0!important;width:100mm!important;height:150mm!important;max-width:none!important;min-width:100mm!important;margin:0!important;padding:4mm!important;border:0.3mm solid #111!important;border-radius:0!important;box-shadow:none!important;aspect-ratio:auto!important;box-sizing:border-box!important;overflow:hidden!important;background:#fff!important}
   .live-label .tropicos-logo strong{font-size:22pt!important}
   .live-label .tropicos-logo small{font-size:9pt!important}
+  .live-label .tropicos-logo img{max-width:90mm!important;max-height:18mm!important;object-fit:contain!important}
   .live-label .formatura-title{font-size:12pt!important;padding:3mm 1mm!important}
   .live-label .label-data-row{min-height:12mm!important;padding:1.5mm 2mm!important;gap:1mm!important}
   .live-label .label-data-row b{font-size:8pt!important}
