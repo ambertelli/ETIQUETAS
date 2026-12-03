@@ -5,11 +5,11 @@
   "type": "module",
   "description": "Agente Windows Trópicos — diagnóstico e consulta agregada da fila somente leitura",
   "scripts": {
-    "dry-run": "node src/agent.mjs",
-    "queue-status": "node src/queue-status.mjs",
+    "dry-run": "node --env-file=.env src/agent.mjs",
+    "queue-status": "node --env-file=.env src/queue-status.mjs",
     "test": "node --test"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.6"
   }
 }
