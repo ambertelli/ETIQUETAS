@@ -1,0 +1,4 @@
+[functions.print-agent-status]
+# Endpoint isolado: valida PRINT_AGENT_STATUS_TOKEN no próprio código.
+# Não oferece ações de reivindicação, conclusão ou impressão.
+verify_jwt = false

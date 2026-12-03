@@ -1,0 +1,38 @@
+name: Print agent checks
+
+on:
+  pull_request:
+    paths:
+      - "agent-windows/**"
+      - "supabase/functions/print-agent-status/**"
+      - ".github/workflows/print-agent-checks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  windows-agent-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Check JavaScript syntax
+        run: |
+          node --check agent-windows/src/agent.mjs
+          node --check agent-windows/src/queue-status.mjs
+          node --check agent-windows/src/queue-status-validation.mjs
+      - name: Run validation tests
+        working-directory: agent-windows
+        run: npm test
+
+  edge-function-typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check read-only status function
+        run: deno check supabase/functions/print-agent-status/index.ts
