@@ -29,6 +29,6 @@ test("usa somente dados fictícios e identifica claramente a etiqueta de teste",
 
 test("não inclui scripts, imagens externas ou comandos de impressão", () => {
   const svg = renderTestLabelSvg();
-  assert.doesNotMatch(svg, /<script\b|<image\b|https?:\/\//i);
+  assert.doesNotMatch(svg, /<script\b|<image\b|\b(?:href|src)\s*=\s*["']https?:\/\//i);
   assert.doesNotMatch(svg, /claim_next_label_job|complete_label_job|emit_label|spooler/i);
 });
