@@ -3,10 +3,11 @@
   "version": "0.4.0",
   "private": true,
   "type": "module",
-  "description": "Agente Windows Trópicos — diagnóstico e consulta agregada da fila somente leitura",
+  "description": "Agente Windows Trópicos — diagnóstico, consulta somente leitura e prévia isolada de etiqueta",
   "scripts": {
     "dry-run": "node --env-file=.env src/agent.mjs",
     "queue-status": "node --env-file=.env src/queue-status.mjs",
+    "test-label-preview": "node src/test-label-preview.mjs",
     "test": "node --test"
   },
   "engines": {
