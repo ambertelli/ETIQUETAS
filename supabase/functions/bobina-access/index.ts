@@ -36,6 +36,11 @@ async function hashToken(token: string): Promise<string> {
   return "\\x" + toHex(new Uint8Array(digest));
 }
 
+async function hashRateLimitKey(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return toHex(new Uint8Array(digest));
+}
+
 async function requireAdmin(req: Request, supabase: any) {
   const authorization = req.headers.get("Authorization") ?? "";
   const match = authorization.match(/^Bearer\s+(.+)$/i);
@@ -83,6 +88,26 @@ Deno.serve(async (req: Request) => {
   });
 
   if (payload.action === "lookup") {
+    // Limite persistente: 30 consultas por IP a cada 15 minutos.
+    // O IP bruto não é armazenado; somente seu hash SHA-256.
+    const forwardedFor = req.headers.get("x-forwarded-for")?.split(",")[0].trim();
+    const clientIp = req.headers.get("cf-connecting-ip")?.trim() || forwardedFor || req.headers.get("x-real-ip")?.trim();
+    if (!clientIp) return response({ error: "Não foi possível validar a origem da consulta." }, 503);
+
+    const rateKeyHash = await hashRateLimitKey("bobina-access-lookup-v1|" + clientIp);
+    const { data: withinLimit, error: rateLimitError } = await supabase.rpc("consume_bobina_access_rate_limit", {
+      p_key_hash: rateKeyHash,
+      p_now: new Date().toISOString(),
+      p_window_seconds: 900,
+      p_max_attempts: 30,
+    });
+    if (rateLimitError || typeof withinLimit !== "boolean") {
+      return response({ error: "Proteção de consultas temporariamente indisponível." }, 503);
+    }
+    if (!withinLimit) {
+      return response({ error: "Muitas tentativas. Aguarde 15 minutos e tente novamente." }, 429);
+    }
+
     const token = typeof payload.token === "string" ? payload.token.trim() : "";
     if (!/^[A-Za-z0-9_-]{40,60}$/.test(token)) {
       return response({ error: "Acesso inválido, expirado ou revogado." }, 404);
@@ -110,7 +135,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const data = job.label_data;
-    const allowedFields = ["customer", "paperType", "lot", "date", "shift", "bobNumber", "measure", "weight", "operator", "codeType"];
+    const allowedFields = ["customer", "paperType", "lot", "date", "shift", "bobNumber", "measure", "weight", "codeType"];
     const labelData = Object.fromEntries(
       allowedFields
         .filter((key) => typeof data[key] === "string" || typeof data[key] === "number")
@@ -146,11 +171,14 @@ Deno.serve(async (req: Request) => {
 
       const { data: job, error: jobError } = await supabase
         .from("label_print_jobs")
-        .select("label_data")
+        .select("print_status, label_data")
         .eq("id", jobId)
         .maybeSingle();
       if (jobError || !job || !isRecord(job.label_data)) {
         return response({ error: "Bobina não encontrada." }, 404);
+      }
+      if (job.print_status !== "printed") {
+        return response({ error: "O acesso só pode ser liberado após a confirmação da impressão da bobina." }, 409);
       }
       const recordedCustomer = typeof job.label_data.customer === "string" ? job.label_data.customer.trim() : "";
       if (!recordedCustomer || recordedCustomer.localeCompare(customerName, "pt-BR", { sensitivity: "accent" }) !== 0) {
