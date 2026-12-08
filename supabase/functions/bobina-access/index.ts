@@ -90,8 +90,7 @@ Deno.serve(async (req: Request) => {
   if (payload.action === "lookup") {
     // Limite persistente: 30 consultas por IP a cada 15 minutos.
     // O IP bruto não é armazenado; somente seu hash SHA-256.
-    const forwardedFor = req.headers.get("x-forwarded-for")?.split(",")[0].trim();
-    const clientIp = req.headers.get("cf-connecting-ip")?.trim() || forwardedFor || req.headers.get("x-real-ip")?.trim();
+    const clientIp = req.headers.get("cf-connecting-ip")?.trim() || req.headers.get("x-real-ip")?.trim();
     if (!clientIp) return response({ error: "Não foi possível validar a origem da consulta." }, 503);
 
     const rateKeyHash = await hashRateLimitKey("bobina-access-lookup-v1|" + clientIp);
