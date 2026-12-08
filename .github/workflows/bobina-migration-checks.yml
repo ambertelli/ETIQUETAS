@@ -1,0 +1,53 @@
+name: Bobina migration checks
+
+on:
+  pull_request:
+    paths:
+      - "supabase/migrations/**"
+      - ".github/workflows/bobina-migration-checks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  migration-safety:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate migration safety invariants
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          path = Path("supabase/migrations/20261207000100_bobina_access_grants.sql")
+          if not path.is_file():
+              sys.exit("Migration da rastreabilidade não encontrada.")
+
+          sql = re.sub(r"--[^\\n]*", "", path.read_text(encoding="utf-8")).lower()
+          required = {
+              "table": r"create table if not exists public\\.bobina_access_grants",
+              "job foreign key": r"job_id uuid not null references public\\.label_print_jobs\\(id\\) on delete restrict",
+              "sha256-sized hash": r"octet_length\\(token_hash\\) = 32",
+              "row level security": r"alter table public\\.bobina_access_grants enable row level security",
+              "revoke browser roles": r"revoke all on table public\\.bobina_access_grants from public, anon, authenticated",
+              "service role grant": r"grant all on table public\\.bobina_access_grants to service_role",
+              "expiry": r"expires_at timestamptz not null",
+              "revocation": r"revoked_at timestamptz",
+          }
+          missing = [name for name, pattern in required.items() if not re.search(pattern, sql)]
+          if missing:
+              sys.exit("Falha nas verificações: " + ", ".join(missing))
+
+          forbidden = [
+              r"grant\\s+.*\\bto\\s+(public|anon|authenticated)\\b",
+              r"create\\s+policy",
+          ]
+          if any(re.search(pattern, sql) for pattern in forbidden):
+              sys.exit("A migration contém concessão/política de acesso direto não permitida.")
+
+          print("OK: estrutura, vínculo, hash, RLS, privilégios e expiração/revogação conferidos.")
+          PY
+      - name: Check patch whitespace
+        run: git diff --check
