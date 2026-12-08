@@ -10,7 +10,7 @@ A Edge Function `bobina-access` implementa três ações:
 
 O token é gerado com 256 bits aleatórios. O banco recebe somente o hash SHA-256 em `bobina_access_grants.token_hash`. O token bruto aparece uma única vez na resposta de emissão. Respostas usam `Cache-Control: no-store`.
 
-A emissão exige que o cliente informado corresponda ao cliente gravado em `label_print_jobs.label_data.customer`. A validade deve estar no futuro e não pode ultrapassar 30 dias. A consulta retorna apenas os campos da etiqueta permitidos, nunca o UUID interno, o hash, o operador_id ou dados de fila/impressão.
+A emissão exige que o cliente informado corresponda ao cliente gravado em `label_print_jobs.label_data.customer` e que `label_print_jobs.print_status` seja `printed`. Bobinas pendentes, com falha, canceladas ou em estado incerto não podem receber acesso. A validade deve estar no futuro e não pode ultrapassar 30 dias. A consulta retorna somente os campos autorizados da etiqueta; o campo `operator`, identificadores internos, hashes e dados da fila/impressão não são expostos. Consultas são limitadas a 30 tentativas por IP a cada 15 minutos; somente o hash SHA-256 do IP é armazenado na tabela de controle.
 
 ## Chamadas
 
@@ -60,5 +60,5 @@ A consulta retorna 404 para token inválido, expirado ou revogado.
 - Não aplica migrations nem faz deploy no Supabase.
 - Não cria ainda a tela administrativa, a página visual aberta pelo QR Code, nem a integração do token com o QR impresso.
 - Não altera `emit_label`, numeração mensal, fila ou agente de impressão.
-- A migration `20261207000100_bobina_access_grants.sql` precisa estar aplicada no projeto Supabase correto antes do deploy da função.
+- As migrations `20261207000100_bobina_access_grants.sql` e `20261208000100_bobina_access_rate_limit.sql` precisam estar aplicadas no projeto Supabase correto antes do deploy da função.
 - A função é configurada com `verify_jwt = false` para permitir o fluxo de token do cliente; as ações administrativas validam explicitamente o JWT com Auth e conferem o perfil `admin` no servidor. Nunca expor a chave service_role ao navegador.
