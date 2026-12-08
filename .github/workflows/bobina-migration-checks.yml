@@ -25,27 +25,29 @@ jobs:
           if not path.is_file():
               sys.exit("Migration da rastreabilidade não encontrada.")
 
-          sql = re.sub(r"--[^\\n]*", "", path.read_text(encoding="utf-8")).lower()
+          sql = "\n".join(
+              line for line in path.read_text(encoding="utf-8").splitlines()
+              if not line.lstrip().startswith("--")
+          ).lower()
+
           required = {
-              "table": r"create table if not exists public\\.bobina_access_grants",
-              "job foreign key": r"job_id uuid not null references public\\.label_print_jobs\\(id\\) on delete restrict",
-              "sha256-sized hash": r"octet_length\\(token_hash\\) = 32",
-              "row level security": r"alter table public\\.bobina_access_grants enable row level security",
-              "revoke browser roles": r"revoke all on table public\\.bobina_access_grants from public, anon, authenticated",
-              "service role grant": r"grant all on table public\\.bobina_access_grants to service_role",
-              "expiry": r"expires_at timestamptz not null",
-              "revocation": r"revoked_at timestamptz",
+              "table": "create table if not exists public.bobina_access_grants",
+              "job foreign key": "job_id uuid not null references public.label_print_jobs(id) on delete restrict",
+              "sha256-sized hash": "octet_length(token_hash) = 32",
+              "row level security": "alter table public.bobina_access_grants enable row level security",
+              "revoke browser roles": "revoke all on table public.bobina_access_grants from public, anon, authenticated",
+              "service role grant": "grant all on table public.bobina_access_grants to service_role",
+              "expiry": "expires_at timestamptz not null",
+              "revocation": "revoked_at timestamptz",
           }
-          missing = [name for name, pattern in required.items() if not re.search(pattern, sql)]
+          missing = [name for name, phrase in required.items() if phrase not in sql]
           if missing:
               sys.exit("Falha nas verificações: " + ", ".join(missing))
 
-          forbidden = [
-              r"grant\\s+.*\\bto\\s+(public|anon|authenticated)\\b",
-              r"create\\s+policy",
-          ]
-          if any(re.search(pattern, sql) for pattern in forbidden):
-              sys.exit("A migration contém concessão/política de acesso direto não permitida.")
+          if re.search(r"grant\s+.*\bto\s+(public|anon|authenticated)\b", sql):
+              sys.exit("A migration concede acesso direto a um papel do navegador.")
+          if "create policy" in sql:
+              sys.exit("A migration cria uma política de acesso direto inesperada.")
 
           print("OK: estrutura, vínculo, hash, RLS, privilégios e expiração/revogação conferidos.")
           PY
