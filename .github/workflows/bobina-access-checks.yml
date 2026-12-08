@@ -1,0 +1,25 @@
+name: Bobina access checks
+
+on:
+  pull_request:
+    paths:
+      - "supabase/functions/bobina-access/**"
+      - "supabase/config.toml"
+      - "supabase/migrations/**"
+      - ".github/workflows/bobina-access-checks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  edge-function-typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check temporary bobina access function
+        run: deno check supabase/functions/bobina-access/index.ts
+      - name: Check patch whitespace
+        run: git diff --check
