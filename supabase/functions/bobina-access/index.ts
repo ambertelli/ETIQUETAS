@@ -36,7 +36,7 @@ async function hashToken(token: string): Promise<string> {
   return "\\x" + toHex(new Uint8Array(digest));
 }
 
-async function requireAdmin(req: Request, supabase: ReturnType<typeof createClient>) {
+async function requireAdmin(req: Request, supabase: any) {
   const authorization = req.headers.get("Authorization") ?? "";
   const match = authorization.match(/^Bearer\s+(.+)$/i);
   if (!match) return { userId: null, error: response({ error: "Autenticação necessária." }, 401) };
