@@ -28,7 +28,11 @@ export default function BobinaLookup() {
 
   useEffect(() => {
     let active = true;
-    const token = new URLSearchParams(window.location.search).get("token")?.trim() ?? "";
+    const currentUrl = new URL(window.location.href);
+    const fragmentParams = new URLSearchParams(currentUrl.hash.replace(/^#/, ""));
+    const token = fragmentParams.get("token")?.trim()
+      ?? currentUrl.searchParams.get("token")?.trim()
+      ?? "";
 
     async function lookup() {
       if (!token) {
@@ -44,6 +48,10 @@ export default function BobinaLookup() {
       });
 
       if (!active) return;
+      // Remove the credential from the visible address/history after validation.
+      currentUrl.searchParams.delete("token");
+      currentUrl.hash = "";
+      window.history.replaceState(null, "", currentUrl.pathname + currentUrl.search);
       if (error || !data?.authorized) {
         setMessage("Não foi possível liberar esta consulta. O link pode estar incorreto, vencido ou revogado. Solicite uma nova autorização ao responsável da Trópicos.");
       } else {
