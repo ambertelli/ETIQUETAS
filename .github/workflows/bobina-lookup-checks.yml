@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "src/App.tsx"
+      - "index.html"
       - "src/BobinaLookup.tsx"
       - "src/main.tsx"
       - "src/lib/supabase.ts"
