@@ -8,6 +8,7 @@ on:
       - "src/BobinaLookup.tsx"
       - "src/main.tsx"
       - "src/lib/supabase.ts"
+      - "docs/painel-admin-acessos-bobina.md"
       - "supabase/functions/bobina-access/**"
       - "package.json"
       - "package-lock.json"
