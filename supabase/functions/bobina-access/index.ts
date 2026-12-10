@@ -159,6 +159,7 @@ Deno.serve(async (req: Request) => {
         .from("label_print_jobs")
         .select("id, bobina_number, label_data, print_status")
         .eq("print_status", "printed")
+        .order("created_at", { ascending: false })
         .limit(100),
       supabase
         .from("bobina_access_grants")
