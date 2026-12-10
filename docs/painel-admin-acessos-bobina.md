@@ -25,6 +25,8 @@
 - O status de impressão precisa estar efetivamente confirmado como `printed`; trabalhos pendentes, falhos ou incertos não podem receber link.
 - A migration de grants e a migration de rate limit precisam estar aplicadas no projeto Supabase correto antes do deploy da função.
 - A Edge Function precisa ser publicada após a revisão e o merge das dependências.
+- A tabela de rate limit ainda não possui rotina de limpeza/retention; definir retenção e limpeza periódica antes de habilitar consulta pública em escala.
+- Antes de produção, confirmar que `cf-connecting-ip`/`x-real-ip` é preenchido pelo gateway com valor confiável e não controlável pelo cliente; sem IP confiável, a consulta deve falhar fechada.
 - Validar no ambiente real: administrador e operador, emissão, expiração, consulta com token, revogação e tentativa de emissão para bobina não impressa.
 - Nenhuma impressão, alteração da fila, consumo de sequência ou alteração do agente Windows faz parte desta etapa.
 
