@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Boxes, ClipboardList, FileText, LayoutDashboard, Package, Plus, Printer, Search, Settings2, Tag } from "lucide-react";
+import { Boxes, ClipboardList, Copy, FileText, LayoutDashboard, Link2, Package, Plus, Printer, RefreshCw, Search, Settings2, ShieldCheck, Tag } from "lucide-react";
 import Barcode from "react-barcode";
 import { QRCodeSVG } from "qrcode.react";
 import { supabase, UserRole } from "./lib/supabase";
@@ -9,6 +9,8 @@ type Product = { id: number; code: string; name: string; unit: string; };
 type LabelModel = { id: number; name: string; width: number; height: number; purpose: string; };
 type LabelData = { customer: string; paperType: string; lot: string; date: string; shift: string; bobNumber: string; measure: string; weight: string; operator: string; codeType: "barcode" | "qr"; };
 type Recipe = { id: string; name: string; data: LabelData; };
+type AdminJob = { id: string; bobina_number: string | number; label: Partial<LabelData> };
+type AccessGrant = { id: string; job_id: string; customer_name: string; expires_at: string; revoked_at: string | null; created_at: string };
 
 const initialProducts: Product[] = [
   { id: 1, code: "TRP-001", name: "Produto de demonstração", unit: "UN" },
@@ -35,6 +37,12 @@ export default function App({ role }: { role: UserRole }) {
   const [sequenceSummary, setSequenceSummary] = useState("Sequência ainda não configurada para este mês.");
   const [sequenceLoading, setSequenceLoading] = useState(false);
   const [emitting, setEmitting] = useState(false);
+  const [accessJobs, setAccessJobs] = useState<AdminJob[]>([]);
+  const [accessGrants, setAccessGrants] = useState<AccessGrant[]>([]);
+  const [selectedAccessJob, setSelectedAccessJob] = useState("");
+  const [accessDays, setAccessDays] = useState("7");
+  const [generatedAccessLink, setGeneratedAccessLink] = useState("");
+  const [accessLoading, setAccessLoading] = useState(false);
   const currentSequenceDate = new Date();
   const currentSequenceYear = currentSequenceDate.getFullYear();
   const currentSequenceMonth = currentSequenceDate.getMonth() + 1;
@@ -87,7 +95,26 @@ export default function App({ role }: { role: UserRole }) {
     return () => { active = false; };
   }, [role, currentSequenceYear, currentSequenceMonth]);
 
-  const configureSequence = async () => {
+ 
+  useEffect(() => {
+    if (role !== "admin" || section !== "Acessos") return;
+    let active = true;
+    async function loadAccessData() {
+      setAccessLoading(true);
+      const { data, error } = await supabase.functions.invoke("bobina-access", { body: { action: "list" } });
+      if (!active) return;
+      if (error || !data || data.error) {
+        setNotice(data?.error || error?.message || "Não foi possível carregar os acessos.");
+      } else {
+        setAccessJobs(data.jobs || []);
+        setAccessGrants(data.grants || []);
+      }
+      setAccessLoading(false);
+    }
+    loadAccessData();
+    return () => { active = false; };
+  }, [role, section]);
+\n  const configureSequence = async () => {
     const initial = Number(sequenceStartNumber);
     if (!Number.isSafeInteger(initial) || initial < 0) {
       setNotice("Informe um número inicial válido para a sequência.");
@@ -138,7 +165,68 @@ export default function App({ role }: { role: UserRole }) {
     setEmitting(false);
   };
 
-  const updateLabel = <K extends keyof LabelData>(field: K, value: LabelData[K]) => setLabelData(current => ({ ...current, [field]: value }));
+ 
+  const refreshAccessData = async () => {
+    setAccessLoading(true);
+    const { data, error } = await supabase.functions.invoke("bobina-access", { body: { action: "list" } });
+    if (error || !data || data.error) {
+      setNotice(data?.error || error?.message || "Não foi possível atualizar os acessos.");
+    } else {
+      setAccessJobs(data.jobs || []);
+      setAccessGrants(data.grants || []);
+      setNotice("Lista de bobinas impressas e autorizações atualizada.");
+    }
+    setAccessLoading(false);
+  };
+
+  const issueAccess = async () => {
+    const job = accessJobs.find(item => item.id === selectedAccessJob);
+    const days = Number(accessDays);
+    if (!job) { setNotice("Selecione uma bobina impressa."); return; }
+    if (!Number.isInteger(days) || days < 1 || days > 30) { setNotice("A validade deve ser de 1 a 30 dias."); return; }
+    const customerName = typeof job.label.customer === "string" ? job.label.customer : "";
+    if (!customerName.trim()) { setNotice("A bobina selecionada não possui cliente registrado."); return; }
+    setAccessLoading(true);
+    setGeneratedAccessLink("");
+    const { data, error } = await supabase.functions.invoke("bobina-access", {
+      body: { action: "issue", job_id: job.id, customer_name: customerName, expires_at: new Date(Date.now() + days * 86400000).toISOString() },
+    });
+    if (error || !data || data.error || !data.token) {
+      setNotice(data?.error || error?.message || "Não foi possível liberar o acesso.");
+    } else {
+      const url = new URL(window.location.href);
+      url.search = "";
+      url.searchParams.set("consulta-bobina", "1");
+      url.searchParams.set("token", data.token);
+      setGeneratedAccessLink(url.toString());
+      setNotice("Acesso liberado. Copie o link agora: o token não poderá ser recuperado depois.");
+      await refreshAccessData();
+    }
+    setAccessLoading(false);
+  };
+
+  const revokeAccess = async (grantId: string) => {
+    if (!window.confirm("Confirma a revogação deste link? O cliente perderá o acesso imediatamente.")) return;
+    setAccessLoading(true);
+    const { data, error } = await supabase.functions.invoke("bobina-access", { body: { action: "revoke", grant_id: grantId } });
+    if (error || !data || data.error) {
+      setNotice(data?.error || error?.message || "Não foi possível revogar o acesso.");
+    } else {
+      setNotice("Acesso revogado.");
+      await refreshAccessData();
+    }
+    setAccessLoading(false);
+  };
+
+  const copyAccessLink = async () => {
+    try {
+      await navigator.clipboard.writeText(generatedAccessLink);
+      setNotice("Link copiado. Envie-o somente ao cliente autorizado.");
+    } catch {
+      setNotice("Não foi possível copiar automaticamente. Selecione e copie o link exibido.");
+    }
+  };
+\n  const updateLabel = <K extends keyof LabelData>(field: K, value: LabelData[K]) => setLabelData(current => ({ ...current, [field]: value }));
   const saveRecipe = async () => {
     if (role !== "admin") { setNotice("Somente o administrador pode cadastrar receitas compartilhadas."); return; }
     if (!recipeName.trim()) { setNotice("Informe um nome para salvar esta receita."); return; }
@@ -188,7 +276,7 @@ export default function App({ role }: { role: UserRole }) {
     { name: "Produtos", icon: Package },
     { name: "Modelos", icon: Tag },
     { name: "Imprimir", icon: Printer },
-    { name: "Histórico", icon: ClipboardList },
+    { name: "Histórico", icon: ClipboardList },\n    ...(role === "admin" ? [{ name: "Acessos", icon: ShieldCheck }] : []),
   ];
 
   return <div className="app-shell">
@@ -236,6 +324,49 @@ export default function App({ role }: { role: UserRole }) {
               <div className="label-data-row"><b>OPERADOR</b><span>{labelData.operator || " "}</span></div>
               <div className="label-code">{labelData.codeType === "barcode" ? <Barcode value={labelData.bobNumber || labelData.lot || "TROPICOS"} format="CODE128" height={38} width={1.35} fontSize={10} margin={2} /> : <QRCodeSVG value={JSON.stringify({ cliente:labelData.customer, lote:labelData.lot, bobina:labelData.bobNumber, peso:labelData.weight, data:labelData.date })} size={88} level="M"/>}</div>
             </div><p className="preview-foot">A pré-visualização acompanha os campos preenchidos. A impressão real ainda depende da configuração e validação da Argox OS-2140.</p></div></div></>}
+        {section === "Acessos" && role === "admin" && <>
+          <div className="section-heading"><div><h3>Liberação temporária por bobina</h3><p>Somente bobinas com impressão confirmada podem receber um link de consulta.</p></div><button className="secondary" onClick={refreshAccessData} disabled={accessLoading}><RefreshCw size={16}/> Atualizar</button></div>
+          <div className="panel" style={{ marginBottom: 16 }}>
+            <h3>Gerar acesso para cliente</h3>
+            <p style={{ color: "#81909d", fontSize: 12 }}>A lista contém até 100 bobinas impressas recentes. O link é exibido uma única vez nesta tela.</p>
+            <div style={{ display: "grid", gridTemplateColumns: "minmax(220px, 1fr) 140px auto", gap: 12, alignItems: "end" }}>
+              <label className="field">Bobina impressa
+                <select value={selectedAccessJob} onChange={e => setSelectedAccessJob(e.target.value)}>
+                  <option value="">Selecione uma bobina</option>
+                  {accessJobs.map(job => <option key={job.id} value={job.id}>Bobina {job.bobina_number} · {String(job.label.customer || "Sem cliente")} · Lote {String(job.label.lot || "—")}</option>)}
+                </select>
+              </label>
+              <label className="field">Validade (dias)
+                <input type="number" min="1" max="30" step="1" value={accessDays} onChange={e => setAccessDays(e.target.value)} />
+              </label>
+              <button className="primary" type="button" disabled={accessLoading || !selectedAccessJob} onClick={issueAccess}><Link2 size={16}/> Liberar acesso</button>
+            </div>
+            {generatedAccessLink && <div style={{ marginTop: 16, padding: 14, border: "1px solid #d8e5ef", borderRadius: 10, background: "#f6f9fc" }}>
+              <b style={{ display: "block", marginBottom: 8, color: "#173e5d" }}>Link temporário — copie e envie ao cliente</b>
+              <input readOnly value={generatedAccessLink} onFocus={e => e.currentTarget.select()} style={{ width: "100%", boxSizing: "border-box", padding: 10, border: "1px solid #cbd7e1", borderRadius: 6, fontSize: 12 }} />
+              <button className="secondary" type="button" style={{ marginTop: 10 }} onClick={copyAccessLink}><Copy size={15}/> Copiar link</button>
+              <small style={{ display: "block", marginTop: 8, color: "#9a6a24" }}>O token não fica salvo para recuperação. Se perder o link, será necessário emitir outro.</small>
+            </div>}
+          </div>
+          <div className="panel">
+            <div className="panel-head"><div><h3>Autorizações emitidas</h3><p>Revogue imediatamente um link quando necessário.</p></div><span className="preview-badge">{accessGrants.length} registros</span></div>
+            {accessLoading && <p>Carregando informações...</p>}
+            {!accessLoading && accessGrants.length === 0 && <p style={{ color: "#81909d" }}>Nenhuma autorização encontrada.</p>}
+            {accessGrants.length > 0 && <div className="table-wrap"><table><thead><tr><th>BOBINA / CLIENTE</th><th>EXPIRA EM</th><th>STATUS</th><th>AÇÃO</th></tr></thead><tbody>
+              {accessGrants.map(grant => {
+                const job = accessJobs.find(item => item.id === grant.job_id);
+                const expired = new Date(grant.expires_at).getTime() <= Date.now();
+                const activeGrant = !grant.revoked_at && !expired;
+                return <tr key={grant.id}>
+                  <td><b>{job ? "Bobina " + job.bobina_number : "Bobina registrada"}</b><small style={{ display: "block", color: "#81909d" }}>{grant.customer_name}</small></td>
+                  <td>{new Date(grant.expires_at).toLocaleString("pt-BR")}</td>
+                  <td><span className={activeGrant ? "pill active-pill" : "pill pending"}>{grant.revoked_at ? "Revogado" : expired ? "Expirado" : "Ativo"}</span></td>
+                  <td>{activeGrant ? <button className="secondary" type="button" disabled={accessLoading} onClick={() => revokeAccess(grant.id)}>Revogar</button> : "—"}</td>
+                </tr>;
+              })}
+            </tbody></table></div>}
+          </div>
+        </>}
         {section === "Histórico" && <div className="empty-state panel"><div className="empty-icon"><ClipboardList size={28}/></div><h3>Nenhuma impressão registrada</h3><p>Quando o agente de impressão estiver conectado, os trabalhos enviados aparecerão aqui.</p><button className="secondary" onClick={()=>setSection("Imprimir")}>Ir para impressão</button></div>}
         <footer>ETIQUETAS INDUSTRIAIS · TRÓPICOS <span>Versão inicial 0.1.0</span></footer>
       </div>
