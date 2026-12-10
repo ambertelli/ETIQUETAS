@@ -114,7 +114,8 @@ export default function App({ role }: { role: UserRole }) {
     loadAccessData();
     return () => { active = false; };
   }, [role, section]);
-\n  const configureSequence = async () => {
+
+  const configureSequence = async () => {
     const initial = Number(sequenceStartNumber);
     if (!Number.isSafeInteger(initial) || initial < 0) {
       setNotice("Informe um número inicial válido para a sequência.");
@@ -226,7 +227,8 @@ export default function App({ role }: { role: UserRole }) {
       setNotice("Não foi possível copiar automaticamente. Selecione e copie o link exibido.");
     }
   };
-\n  const updateLabel = <K extends keyof LabelData>(field: K, value: LabelData[K]) => setLabelData(current => ({ ...current, [field]: value }));
+
+  const updateLabel = <K extends keyof LabelData>(field: K, value: LabelData[K]) => setLabelData(current => ({ ...current, [field]: value }));
   const saveRecipe = async () => {
     if (role !== "admin") { setNotice("Somente o administrador pode cadastrar receitas compartilhadas."); return; }
     if (!recipeName.trim()) { setNotice("Informe um nome para salvar esta receita."); return; }
@@ -276,7 +278,8 @@ export default function App({ role }: { role: UserRole }) {
     { name: "Produtos", icon: Package },
     { name: "Modelos", icon: Tag },
     { name: "Imprimir", icon: Printer },
-    { name: "Histórico", icon: ClipboardList },\n    ...(role === "admin" ? [{ name: "Acessos", icon: ShieldCheck }] : []),
+    { name: "Histórico", icon: ClipboardList },
+    ...(role === "admin" ? [{ name: "Acessos", icon: ShieldCheck }] : []),
   ];
 
   return <div className="app-shell">
