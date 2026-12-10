@@ -150,6 +150,41 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  if (payload.action === "list") {
+    const admin = await requireAdmin(req, supabase);
+    if (admin.error || !admin.userId) return admin.error ?? response({ error: "Não autorizado." }, 401);
+
+    const [{ data: jobs, error: jobsError }, { data: grants, error: grantsError }] = await Promise.all([
+      supabase
+        .from("label_print_jobs")
+        .select("id, bobina_number, label_data, print_status")
+        .eq("print_status", "printed")
+        .limit(100),
+      supabase
+        .from("bobina_access_grants")
+        .select("id, job_id, customer_name, expires_at, revoked_at, created_at")
+        .order("created_at", { ascending: false })
+        .limit(100),
+    ]);
+
+    if (jobsError || grantsError) {
+      return response({ error: "Não foi possível carregar as bobinas e autorizações." }, 500);
+    }
+
+    const allowedFields = ["customer", "paperType", "lot", "date", "shift", "bobNumber", "measure", "weight"];
+    const safeJobs = (jobs ?? []).filter((job: any) => isRecord(job.label_data)).map((job: any) => ({
+      id: job.id,
+      bobina_number: job.bobina_number,
+      label: Object.fromEntries(
+        allowedFields
+          .filter((key) => typeof job.label_data[key] === "string" || typeof job.label_data[key] === "number")
+          .map((key) => [key, job.label_data[key]])
+      ),
+    }));
+
+    return response({ jobs: safeJobs, grants: grants ?? [] });
+  }
+
   if (payload.action === "issue" || payload.action === "revoke") {
     const admin = await requireAdmin(req, supabase);
     if (admin.error || !admin.userId) return admin.error ?? response({ error: "Não autorizado." }, 401);
