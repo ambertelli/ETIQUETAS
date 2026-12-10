@@ -3,9 +3,9 @@ name: Bobina lookup page checks
 on:
   pull_request:
     paths:
-      - "src/BobinaLookup.tsx"
+      - "src/App.tsx"\n      - "src/BobinaLookup.tsx"
       - "src/main.tsx"
-      - "src/lib/supabase.ts"
+      - "src/lib/supabase.ts"\n      - "supabase/functions/bobina-access/**"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/bobina-lookup-checks.yml"
