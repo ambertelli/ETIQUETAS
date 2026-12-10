@@ -3,6 +3,7 @@ name: Bobina lookup page checks
 on:
   pull_request:
     paths:
+      - "index.html"
       - "src/BobinaLookup.tsx"
       - "src/main.tsx"
       - "src/lib/supabase.ts"
