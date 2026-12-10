@@ -331,7 +331,7 @@ export default function App({ role }: { role: UserRole }) {
           <div className="section-heading"><div><h3>Liberação temporária por bobina</h3><p>Somente bobinas com impressão confirmada podem receber um link de consulta.</p></div><button className="secondary" onClick={refreshAccessData} disabled={accessLoading}><RefreshCw size={16}/> Atualizar</button></div>
           <div className="panel" style={{ marginBottom: 16 }}>
             <h3>Gerar acesso para cliente</h3>
-            <p style={{ color: "#81909d", fontSize: 12 }}>A lista contém até 100 bobinas impressas recentes. O link é exibido uma única vez nesta tela.</p>
+            <p style={{ color: "#81909d", fontSize: 12 }}>A lista contém até 100 bobinas com impressão confirmada. O link é exibido uma única vez nesta tela.</p>
             <div style={{ display: "grid", gridTemplateColumns: "minmax(220px, 1fr) 140px auto", gap: 12, alignItems: "end" }}>
               <label className="field">Bobina impressa
                 <select value={selectedAccessJob} onChange={e => setSelectedAccessJob(e.target.value)}>
