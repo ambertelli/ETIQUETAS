@@ -1,60 +1,49 @@
-# Agente Windows Trópicos — diagnóstico e consulta somente leitura
+# Agente Windows Trópicos — diagnóstico e prévia segura
 
-Esta etapa contém dois comandos independentes. Nenhum deles imprime etiquetas.
+Esta etapa oferece três comandos independentes. Nenhum deles imprime etiquetas.
 
-## 1. Diagnóstico local (já testado)
+## 1. Diagnóstico local
 
-Verifica o computador, a conexão HTTPS com o Supabase Auth e a presença da impressora
-Windows `Argox OS-2140 PPLA` via `Get-Printer`. Não acessa a fila.
+`npm run dry-run` verifica o computador, a conexão HTTPS com o Supabase Auth e a presença da impressora Windows `Argox OS-2140 PPLA` via `Get-Printer`. Não acessa a fila nem envia dados ao spooler.
 
-No PowerShell, dentro da pasta `agent-windows`:
+## 2. Consulta agregada da fila (somente leitura)
 
-```powershell
-$env:SUPABASE_URL = "https://eoakhhfoyxiczggzigig.supabase.co"
-$env:SUPABASE_ANON_KEY = "SUA_CHAVE_PUBLICA_ANON_OU_PUBLISHABLE"
-$env:PRINTER_NAME = "Argox OS-2140 PPLA"
-npm run dry-run
-```
+`npm run queue-status` chama a Edge Function `print-agent-status`, que devolve apenas contagens por situação. Não reivindica, altera ou conclui trabalhos.
 
-## 2. Consulta agregada da fila (preparada, ainda não ativada)
+Variáveis locais necessárias:
+- `SUPABASE_URL`
+- `SUPABASE_ANON_KEY` (chave pública anon/publishable)
+- `PRINT_AGENT_STATUS_TOKEN` (token privado da função de status)
 
-O comando `queue-status` chama uma Edge Function separada, `print-agent-status`,
-que só devolve contagens por situação: `pending`, `printed`, `failed`,
-`cancelled` e `uncertain`. Não devolve clientes, bobinas ou dados das etiquetas.
+O token privado deve permanecer fora do GitHub e não deve ser compartilhado por mensagem. A chave `service_role` permanece exclusivamente no servidor Supabase; nunca a coloque no Windows ou no frontend.
 
-**Não execute ainda.** Primeiro é necessário configurar os secrets no Supabase e
-implantar somente a função `print-agent-status`. Essa implantação ainda não foi feita.
+## 3. Prévia isolada de etiqueta fictícia
 
-Secrets necessários no servidor Supabase:
-- `PRINT_AGENT_STATUS_TOKEN`: token privado exclusivo para a consulta de status.
-- `SUPABASE_SERVICE_ROLE_KEY`: permanece somente no servidor.
-- `SUPABASE_URL`: URL do projeto.
-
-A função de status é isolada da função operacional `print-agent` e tem seu próprio
-token. Ela não contém ações `claim`, `complete` ou impressão. A configuração
-`supabase/config.toml` desativa a validação JWT do gateway apenas para
-`print-agent-status`; o código dessa função valida o token privado antes de consultar.
-A chave `service_role` nunca deve ser colocada no computador Windows.
-
-Depois de receber a confirmação de que a função foi implantada e os secrets foram
-configurados, o comando será:
+Execute:
 
 ```powershell
-$env:SUPABASE_URL = "https://eoakhhfoyxiczggzigig.supabase.co"
-$env:SUPABASE_ANON_KEY = "SUA_CHAVE_PUBLICA_ANON_OU_PUBLISHABLE"
-$env:PRINT_AGENT_STATUS_TOKEN = "TOKEN_PRIVADO_DE_STATUS"
-npm run queue-status
+npm run test-label-preview
 ```
 
-Não salve o token privado em arquivos, não o envie por mensagem e não o coloque no
-GitHub. Use-o somente como variável de ambiente temporária no PowerShell.
+O comando cria o arquivo `tropicos-etiqueta-teste.svg` na pasta temporária do Windows e mostra o caminho completo. Abra esse arquivo no navegador para conferir o desenho.
 
-## Garantias e limites
+A prévia tem dimensões físicas declaradas de **100 × 150 mm** e contém somente dados fictícios, incluindo cliente, papel, lote e bobina de teste. Não usa dados reais da fila, não consulta o Supabase e não altera receitas ou sequências.
 
-- `dry-run` continua sem consultar a fila.
-- `queue-status` faz apenas consultas agregadas de leitura.
-- Nenhum comando chama `claim_next_label_job`, `complete_label_job`,
-  `emit_label` ou o spooler de impressão.
-- A consulta não altera trabalhos, sequências ou numeração de bobinas.
-- A confirmação da fila não é teste de impressão física nem autorização para ativar
-  a impressão automática.
+**Importante:** esta etapa gera apenas uma prévia visual SVG. Ela não gera arquivo PPLA/PRN, não chama o driver, não acessa o spooler e não imprime. A impressão física exige uma implementação separada e autorização específica.
+
+## Testes automatizados
+
+```powershell
+npm test
+```
+
+Os testes verificam dimensões, identificação dos dados fictícios e ausência de conteúdo executável ou referências a comandos de impressão.
+
+## Garantias desta etapa
+
+- `dry-run`: diagnóstico local; sem fila e sem spooler.
+- `queue-status`: somente contagens de leitura; sem claim/complete.
+- `test-label-preview`: cria somente um SVG local com dados fictícios.
+- Nenhum desses comandos chama `claim_next_label_job`, `complete_label_job`, `emit_label` ou o spooler de impressão.
+- Nenhum comando altera trabalhos, receitas, dados de produção ou numeração de bobinas.
+- A impressão automática continua desativada e fora do escopo desta etapa.
