@@ -198,7 +198,7 @@ export default function App({ role }: { role: UserRole }) {
       const url = new URL(window.location.href);
       url.search = "";
       url.searchParams.set("consulta-bobina", "1");
-      url.searchParams.set("token", data.token);
+      url.hash = new URLSearchParams({ token: data.token }).toString();
       setGeneratedAccessLink(url.toString());
       setNotice("Acesso liberado. Copie o link agora: o token não poderá ser recuperado depois.");
       await refreshAccessData();
@@ -332,7 +332,7 @@ export default function App({ role }: { role: UserRole }) {
           <div className="panel" style={{ marginBottom: 16 }}>
             <h3>Gerar acesso para cliente</h3>
             <p style={{ color: "#81909d", fontSize: 12 }}>A lista contém até 100 bobinas com impressão confirmada. O link é exibido uma única vez nesta tela.</p>
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(220px, 1fr) 140px auto", gap: 12, alignItems: "end" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, alignItems: "end" }}>
               <label className="field">Bobina impressa
                 <select value={selectedAccessJob} onChange={e => setSelectedAccessJob(e.target.value)}>
                   <option value="">Selecione uma bobina</option>
