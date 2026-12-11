@@ -6,6 +6,7 @@ on:
       - "index.html"
       - "src/BobinaLookup.tsx"
       - "src/main.tsx"
+      - "src/App.tsx"
       - "src/lib/supabase.ts"
       - "package.json"
       - "package-lock.json"
