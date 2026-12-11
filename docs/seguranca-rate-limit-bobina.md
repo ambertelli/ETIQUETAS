@@ -11,7 +11,7 @@
 ## Hash da chave
 
 - A chave persistida passa a ser HMAC-SHA-256 do IP canonicalizado, com separação de domínio.
-- O segredo `BOBINA_RATE_LIMIT_HMAC_SECRET` deve ser configurado como secret da Edge Function, nunca em variáveis `VITE_*), código do navegador ou Git.
+- O segredo `BOBINA_RATE_LIMIT_HMAC_SECRET` deve ser configurado como secret da Edge Function, nunca em variáveis `VITE_*`, código do navegador ou Git.
 - O segredo deve ter pelo menos 32 bytes aleatórios. A função falha fechada com HTTP 503 se estiver ausente ou for curto.
 - Rotacionar esse segredo reinicia as chaves de contagem existentes; planejar a rotação fora de períodos de abuso.
 
