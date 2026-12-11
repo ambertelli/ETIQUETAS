@@ -2,6 +2,10 @@
 -- O job roda de hora em hora; a janela ativa de 15 minutos permanece intacta.
 create extension if not exists pg_cron with schema pg_catalog;
 
+-- Privilégios recomendados pelo Supabase para administrar os jobs do Cron.
+grant usage on schema cron to postgres;
+grant all privileges on all tables in schema cron to postgres;
+
 create or replace function public.cleanup_bobina_access_rate_limits()
 returns bigint
 language plpgsql
