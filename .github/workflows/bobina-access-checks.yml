@@ -7,6 +7,7 @@ on:
       - "supabase/functions/bobina-access/**"
       - "supabase/config.toml"
       - "supabase/migrations/**"
+      - "docs/seguranca-rate-limit-bobina.md"
       - ".github/workflows/bobina-access-checks.yml"
 
 permissions:
@@ -22,17 +23,24 @@ jobs:
           deno-version: v2.x
       - name: Type-check temporary bobina access function
         run: deno check supabase/functions/bobina-access/index.ts
-      - name: Validate access-control invariants
+      - name: Test IP normalization and HMAC rate-limit keys
+        run: deno test supabase/functions/bobina-access/ip_test.ts supabase/functions/bobina-access/rate_limit_test.ts
+      - name: Validate access-control and retention invariants
         run: |
           python - <<'PY'
           from pathlib import Path
           import sys
 
           source = Path("supabase/functions/bobina-access/index.ts").read_text(encoding="utf-8")
-          migration = Path("supabase/migrations/20261208000100_bobina_access_rate_limit.sql")
-          if not migration.is_file():
-              sys.exit("Migration de limite de consultas não encontrada.")
-          sql = migration.read_text(encoding="utf-8").lower()
+          ip_source = Path("supabase/functions/bobina-access/ip.ts").read_text(encoding="utf-8")
+          hmac_source = Path("supabase/functions/bobina-access/rate_limit.ts").read_text(encoding="utf-8")
+          rate_migration = Path("supabase/migrations/20261208000100_bobina_access_rate_limit.sql")
+          retention_migration = Path("supabase/migrations/20261211000100_bobina_access_rate_limit_retention.sql")
+          for path in (rate_migration, retention_migration):
+              if not path.is_file():
+                  sys.exit(f"Migration obrigatória não encontrada: {path}")
+          sql = rate_migration.read_text(encoding="utf-8").lower()
+          retention = retention_migration.read_text(encoding="utf-8").lower()
 
           required_source = [
               'const allowedFields = ["customer", "paperType", "lot", "date", "shift", "bobNumber", "measure", "weight", "codeType"]',
@@ -41,12 +49,21 @@ jobs:
               'consume_bobina_access_rate_limit',
               'p_max_attempts: 30',
               'p_window_seconds: 900',
+              'normalizeClientIp(req.headers.get("cf-connecting-ip"))',
+              'Deno.env.get("BOBINA_RATE_LIMIT_HMAC_SECRET")',
+              'hashRateLimitKey(clientIp, hmacSecret)',
           ]
           missing = [item for item in required_source if item not in source]
           if missing:
               sys.exit("Controles ausentes na Edge Function: " + "; ".join(missing))
+          if "x-real-ip" in source or "x-forwarded-for" in source:
+              sys.exit("A função não deve usar cabeçalhos alternativos de IP.")
           if '"operator"' in source:
               sys.exit("Campo operator não pode ser exposto na consulta pública.")
+          if "cf-connecting-ip" not in ip_source or "IPv6" not in ip_source:
+              sys.exit("Validação explícita de IP ausente.")
+          if "HMAC" not in hmac_source or "SHA-256" not in hmac_source:
+              sys.exit("HMAC-SHA-256 ausente.")
 
           required_sql = [
               "create table if not exists public.bobina_access_rate_limits",
@@ -58,7 +75,16 @@ jobs:
           missing_sql = [item for item in required_sql if item not in sql]
           if missing_sql:
               sys.exit("Controles ausentes na migration de limite: " + "; ".join(missing_sql))
-          print("OK: privacidade, emissão somente após impressão e limite persistente conferidos.")
+          required_retention = [
+              "create extension if not exists pg_cron",
+              "cleanup_bobina_access_rate_limits",
+              "interval '24 hours'",
+              "'0 * * * *'",
+          ]
+          missing_retention = [item for item in required_retention if item not in retention]
+          if missing_retention:
+              sys.exit("Controles de retenção ausentes: " + "; ".join(missing_retention))
+          print("OK: IP confiável, HMAC, rate limit, retenção e privacidade conferidos.")
           PY
       - name: Check patch whitespace
         run: git diff --check
