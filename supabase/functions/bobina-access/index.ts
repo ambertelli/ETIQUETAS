@@ -2,6 +2,8 @@
 // Emissão/revogação administrativa e consulta temporária de uma bobina.
 // O token bruto é exibido somente na emissão; o banco armazena apenas SHA-256.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { normalizeClientIp } from "./ip.ts";
+import { hashRateLimitKey } from "./rate_limit.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -34,11 +36,6 @@ function toBase64Url(bytes: Uint8Array): string {
 async function hashToken(token: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
   return "\\x" + toHex(new Uint8Array(digest));
-}
-
-async function hashRateLimitKey(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-  return toHex(new Uint8Array(digest));
 }
 
 async function requireAdmin(req: Request, supabase: any) {
@@ -88,12 +85,15 @@ Deno.serve(async (req: Request) => {
   });
 
   if (payload.action === "lookup") {
-    // Limite persistente: 30 consultas por IP a cada 15 minutos.
-    // O IP bruto não é armazenado; somente seu hash SHA-256.
-    const clientIp = req.headers.get("cf-connecting-ip")?.trim() || req.headers.get("x-real-ip")?.trim();
-    if (!clientIp) return response({ error: "Não foi possível validar a origem da consulta." }, 503);
+    // Confia somente no cabeçalho Cloudflare; não aceita fallback controlável.
+    // O IP é validado/canonicalizado e transformado em HMAC antes de persistir.
+    const clientIp = normalizeClientIp(req.headers.get("cf-connecting-ip"));
+    const hmacSecret = Deno.env.get("BOBINA_RATE_LIMIT_HMAC_SECRET") ?? "";
+    if (!clientIp || new TextEncoder().encode(hmacSecret).length < 32) {
+      return response({ error: "Proteção de origem temporariamente indisponível." }, 503);
+    }
 
-    const rateKeyHash = await hashRateLimitKey("bobina-access-lookup-v1|" + clientIp);
+    const rateKeyHash = await hashRateLimitKey(clientIp, hmacSecret);
     const { data: withinLimit, error: rateLimitError } = await supabase.rpc("consume_bobina_access_rate_limit", {
       p_key_hash: rateKeyHash,
       p_now: new Date().toISOString(),
