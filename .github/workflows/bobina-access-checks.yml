@@ -1,0 +1,63 @@
+name: Bobina access checks
+
+on:
+  pull_request:
+    paths:
+      - "supabase/functions/bobina-access/**"
+      - "supabase/config.toml"
+      - "supabase/migrations/**"
+      - ".github/workflows/bobina-access-checks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  edge-function-typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check temporary bobina access function
+        run: deno check supabase/functions/bobina-access/index.ts
+      - name: Validate access-control invariants
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import sys
+
+          source = Path("supabase/functions/bobina-access/index.ts").read_text(encoding="utf-8")
+          migration = Path("supabase/migrations/20261208000100_bobina_access_rate_limit.sql")
+          if not migration.is_file():
+              sys.exit("Migration de limite de consultas não encontrada.")
+          sql = migration.read_text(encoding="utf-8").lower()
+
+          required_source = [
+              'const allowedFields = ["customer", "paperType", "lot", "date", "shift", "bobNumber", "measure", "weight", "codeType"]',
+              '.select("print_status, label_data")',
+              'if (job.print_status !== "printed")',
+              'consume_bobina_access_rate_limit',
+              'p_max_attempts: 30',
+              'p_window_seconds: 900',
+          ]
+          missing = [item for item in required_source if item not in source]
+          if missing:
+              sys.exit("Controles ausentes na Edge Function: " + "; ".join(missing))
+          if '"operator"' in source:
+              sys.exit("Campo operator não pode ser exposto na consulta pública.")
+
+          required_sql = [
+              "create table if not exists public.bobina_access_rate_limits",
+              "create or replace function public.consume_bobina_access_rate_limit",
+              "security definer",
+              "revoke all on function public.consume_bobina_access_rate_limit",
+              "grant execute on function public.consume_bobina_access_rate_limit",
+          ]
+          missing_sql = [item for item in required_sql if item not in sql]
+          if missing_sql:
+              sys.exit("Controles ausentes na migration de limite: " + "; ".join(missing_sql))
+          print("OK: privacidade, emissão somente após impressão e limite persistente conferidos.")
+          PY
+      - name: Check patch whitespace
+        run: git diff --check
