@@ -3,6 +3,7 @@ name: Bobina access checks
 on:
   pull_request:
     paths:
+      - "src/App.tsx"
       - "supabase/functions/bobina-access/**"
       - "supabase/config.toml"
       - "supabase/migrations/**"
