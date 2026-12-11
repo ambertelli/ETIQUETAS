@@ -1,0 +1,28 @@
+name: Bobina lookup page checks
+
+on:
+  pull_request:
+    paths:
+      - "index.html"
+      - "src/BobinaLookup.tsx"
+      - "src/main.tsx"
+      - "src/lib/supabase.ts"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/bobina-lookup-checks.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install dependencies
+        run: npm install
+      - name: Type-check and build
+        run: npm run build
