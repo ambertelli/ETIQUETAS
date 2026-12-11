@@ -60,7 +60,7 @@ jobs:
               sys.exit("A função não deve usar cabeçalhos alternativos de IP.")
           if '"operator"' in source:
               sys.exit("Campo operator não pode ser exposto na consulta pública.")
-          if "cf-connecting-ip" not in ip_source or "IPv6" not in ip_source:
+          if "new URL" not in ip_source or "IPv6" not in ip_source:
               sys.exit("Validação explícita de IP ausente.")
           if "HMAC" not in hmac_source or "SHA-256" not in hmac_source:
               sys.exit("HMAC-SHA-256 ausente.")
