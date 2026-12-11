@@ -2,3 +2,7 @@
 # Endpoint isolado: valida PRINT_AGENT_STATUS_TOKEN no próprio código.
 # Não oferece ações de reivindicação, conclusão ou impressão.
 verify_jwt = false
+
+[functions.bobina-access]
+# Emissão e revogação exigem JWT de administrador; lookup valida token temporário.
+verify_jwt = false
