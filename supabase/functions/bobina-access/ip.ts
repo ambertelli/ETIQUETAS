@@ -1,7 +1,7 @@
 // Normaliza somente endereços IP literais. Não aceita listas, portas,
 // zonas IPv6, nomes DNS ou valores concatenados de cabeçalhos.
 export function normalizeClientIp(raw: string | null): string | null {
-  if (raw === null || raw.length === 0 || raw.length > 64 || /[,%\\s]/.test(raw)) return null;
+  if (raw === null || raw.length === 0 || raw.length > 64 || /[,%\s]/.test(raw)) return null;
   const value = raw;
 
   // IPv4 estrito: quatro octetos decimais, sem zeros à esquerda.
