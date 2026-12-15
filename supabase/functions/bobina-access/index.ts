@@ -6,9 +6,12 @@ import { normalizeClientIp } from "./ip.ts";
 import { hashRateLimitKey } from "./rate_limit.ts";
 
 const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
+  // Origem oficial do frontend GitHub Pages. CORS restringe navegadores,
+  // mas não substitui autenticação nem validação dos tokens da API.
+  "Access-Control-Allow-Origin": "https://ambertelli.github.io",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Vary": "Origin",
   "Cache-Control": "no-store",
 };
 
