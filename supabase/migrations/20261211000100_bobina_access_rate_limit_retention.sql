@@ -37,3 +37,6 @@ select cron.schedule(
 
 comment on function public.cleanup_bobina_access_rate_limits() is
   'Remove contadores de rate limit sem atividade há mais de 24 horas; executado de hora em hora pelo pg_cron.';
+
+comment on table public.bobina_access_rate_limits is
+  'Contadores de rate limit por chave HMAC-SHA-256 do IP canonicalizado; o IP bruto não é armazenado.';
