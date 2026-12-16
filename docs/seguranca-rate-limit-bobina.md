@@ -32,3 +32,58 @@
 6. Testar IPv4, IPv6, cabeçalho ausente/inválido, 30 tentativas, bloqueio da 31ª e limpeza de registros antigos.
 
 Esta PR altera somente o código e adiciona uma migration. Não aplica migrations, não configura secrets, não publica a Edge Function e não habilita a consulta em produção.
+
+## Diagnóstico somente leitura no Supabase
+
+Após aplicar as migrations em ambiente autorizado, estas consultas ajudam a confirmar a instalação sem alterar dados. Execute cada bloco separadamente no SQL Editor.
+
+```sql
+-- 1. Extensão e schema do pg_cron
+select e.extname, n.nspname as extension_schema
+from pg_extension e
+join pg_namespace n on n.oid = e.extnamespace
+where e.extname = 'pg_cron';
+
+select nspname
+from pg_namespace
+where nspname = 'cron';
+
+-- 2. Agendamento esperado (deve existir uma linha ativa)
+select jobid, jobname, schedule, active, username, command
+from cron.job
+where jobname = 'bobina-access-rate-limit-cleanup';
+
+-- 3. Histórico recente do job
+select runid, status, return_message, start_time, end_time
+from cron.job_run_details
+where jobid in (
+  select jobid from cron.job
+  where jobname = 'bobina-access-rate-limit-cleanup'
+)
+order by start_time desc
+limit 10;
+
+-- 4. Proprietário e modo de segurança da função de limpeza
+select
+  p.oid::regprocedure as function_name,
+  pg_get_userbyid(p.proowner) as function_owner,
+  p.prosecdef as security_definer,
+  has_function_privilege('postgres', p.oid, 'EXECUTE') as postgres_can_execute,
+  has_function_privilege('anon', p.oid, 'EXECUTE') as anon_can_execute,
+  has_function_privilege('authenticated', p.oid, 'EXECUTE') as authenticated_can_execute
+from pg_proc p
+join pg_namespace n on n.oid = p.pronamespace
+where n.nspname = 'public'
+  and p.proname = 'cleanup_bobina_access_rate_limits';
+
+-- 5. Quantidade de registros vencidos que a próxima limpeza deve remover
+select count(*) as stale_rows
+from public.bobina_access_rate_limits
+where updated_at < now() - interval '24 hours';
+```
+
+Resultado esperado: extensão/schema presentes; exatamente um job ativo com agenda `0 * * * *`; histórico recente com status `succeeded`; função pertencente ao papel administrativo esperado e com `security_definer = true`; execução negada a `anon` e `authenticated`. O resultado de `stale_rows` pode ser zero.
+
+Se as consultas de `cron.job` ou `cron.job_run_details` falharem porque o schema/tabela não existe, interrompa a validação: não tente criar ou corrigir objetos manualmente. Confirme primeiro a disponibilidade e o estado da extensão no projeto.
+
+Essas consultas são somente leitura. Elas não aplicam migrations, não executam a limpeza manualmente e não alteram permissões.
