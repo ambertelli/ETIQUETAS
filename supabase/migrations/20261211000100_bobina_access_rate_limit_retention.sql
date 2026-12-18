@@ -10,13 +10,13 @@ create or replace function public.cleanup_bobina_access_rate_limits()
 returns bigint
 language plpgsql
 security definer
-set search_path = public
+set search_path = ''
 as $$
 declare
   v_deleted bigint;
 begin
   delete from public.bobina_access_rate_limits
-  where updated_at < now() - interval '24 hours';
+  where updated_at < pg_catalog.now() - interval '24 hours';
   get diagnostics v_deleted = row_count;
   return v_deleted;
 end;
