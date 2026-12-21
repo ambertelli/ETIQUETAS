@@ -10,7 +10,7 @@
 
 ## Hash da chave
 
-- A chave persistida é HMAC-SHA-256 do IP canonicalizado, com separação de domínio. O comentário histórico da migration inicial descrevia SHA-256 simples; esta migration atualiza o comentário da tabela para refletir o HMAC efetivamente usado.
+- A chave persistida é HMAC-SHA-256 do IP canonicalizado, com separação de domínio. O comentário histórico da migration inicial descrevia SHA-256 simples; a migration de retenção atualiza o comentário da tabela para refletir o HMAC efetivamente usado.
 - O segredo `BOBINA_RATE_LIMIT_HMAC_SECRET` deve ser configurado como secret da Edge Function, nunca em variáveis `VITE_*`, código do navegador ou Git.
 - O segredo deve ter pelo menos 32 bytes aleatórios. A função falha fechada com HTTP 503 se estiver ausente ou for curto.
 - Rotacionar esse segredo reinicia as chaves de contagem existentes; planejar a rotação fora de períodos de abuso.
@@ -18,20 +18,30 @@
 ## Limite e retenção
 
 - Mantém 30 tentativas por chave em uma janela de 15 minutos.
-- A migration `20261211000100_bobina_access_rate_limit_retention.sql` instala uma função de limpeza e agenda `pg_cron` para executá-la de hora em hora.
-- Registros sem atividade há mais de 24 horas são removidos.
-- A migration anterior de rate limit deve estar aplicada antes desta migration.
+- Registros sem atividade há mais de 24 horas são removidos por função agendada de hora em hora via pg_cron.
+- A função de limpeza usa `SECURITY DEFINER` com `search_path` vazio e objetos qualificados; execução direta é revogada de `public`, `anon` e `authenticated`.
+- A função de consumo do rate limit também é endurecida por migration aditiva: `SECURITY DEFINER`, `search_path` vazio, validação do hash e execução restrita a `service_role`.
 
-## Validação antes da ativação
+## Ordem das migrations
 
-1. Aplicar migrations na ordem correta somente após autorização.
-2. Configurar `BOBINA_RATE_LIMIT_HMAC_SECRET` no Supabase Secrets, usando gerador criptograficamente seguro (mínimo 32 bytes).
-3. Publicar a Edge Function somente após autorização.
-4. Fazer requisição de diagnóstico ao endpoint real e confirmar que `cf-connecting-ip` chega corretamente e não pode ser definido pelo cliente.
+Aplicar somente após autorização e nesta ordem:
+
+1. `20261208000100_bobina_access_rate_limit.sql` — cria a tabela e a função inicial de rate limit.
+2. `20261211000100_bobina_access_rate_limit_retention.sql` — instala a retenção de 24 horas e o agendamento pg_cron.
+3. `20261218000100_harden_bobina_rate_limit_function.sql` — redefine a função de consumo com `search_path` vazio e privilégios restritos; é aditiva para bancos que já aplicaram a migration inicial.
+
+A migration de endurecimento deve permanecer na sequência, inclusive em projetos nos quais a função inicial já exista.
+
+## Configuração necessária antes de ativar
+
+1. Configurar `BOBINA_RATE_LIMIT_HMAC_SECRET` no Supabase Secrets, usando gerador criptograficamente seguro (mínimo 32 bytes).
+2. Publicar a Edge Function somente após autorização.
+3. Fazer requisição de diagnóstico ao endpoint real e confirmar que `cf-connecting-ip` chega corretamente e não pode ser definido pelo cliente.
+4. Confirmar disponibilidade e schema da extensão pg_cron antes de aplicar a migration de retenção.
 5. Confirmar execução do job em `cron.job` e histórico em `cron.job_run_details`.
 6. Testar IPv4, IPv6, cabeçalho ausente/inválido, 30 tentativas, bloqueio da 31ª e limpeza de registros antigos.
 
-Esta PR altera somente o código e adiciona uma migration. Não aplica migrations, não configura secrets, não publica a Edge Function e não habilita a consulta em produção.
+Esta PR altera somente o código e adiciona migrations. Não aplica migrations, não configura secrets, não publica a Edge Function e não habilita a consulta em produção.
 
 ## Diagnóstico somente leitura no Supabase
 
