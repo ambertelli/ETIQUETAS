@@ -131,7 +131,7 @@ export function printPplaTestLabel({ confirmPhysicalPrint = false } = {}) {
   });
   const encoded = Buffer.from(script, "utf16le").toString("base64");
   const result = spawnSync("powershell.exe", [
-    "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded
+    "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded
   ], { encoding: "utf8", timeout: 15000, windowsHide: true });
 
   if (result.error || result.status !== 0) {
