@@ -33,7 +33,10 @@ test("gera transporte RAW com datatype RAW e sem comandos de fila", () => {
   });
   assert.match(script, /pDatatype = 'RAW'/);
   assert.match(script, /WritePrinter/);
+  assert.match(script, /EndPagePrinter falhou/);
+  assert.match(script, /EndDocPrinter falhou/);
   assert.match(script, /TROPICOS-TESTE-PPLA/);
+  assert.doesNotMatch(script, /ExecutionPolicy.*Bypass/);
   assert.doesNotMatch(script, /claim_next_label_job|complete_label_job|emit_label/i);
 });
 
