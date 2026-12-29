@@ -23,6 +23,7 @@ jobs:
           node --check agent-windows/src/agent.mjs
           node --check agent-windows/src/queue-status.mjs
           node --check agent-windows/src/queue-status-validation.mjs
+          node --check agent-windows/src/ppla-test-label.mjs
       - name: Run validation tests
         working-directory: agent-windows
         run: npm test

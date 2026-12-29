@@ -1,6 +1,6 @@
-# Agente Windows Trópicos — diagnóstico e prévia segura
+# Agente Windows Trópicos — diagnóstico, prévia e teste PPLA isolado
 
-Esta etapa oferece três comandos independentes. Nenhum deles imprime etiquetas.
+Esta etapa mantém a fila de produção separada da impressão de teste. Nenhum comando existente consulta ou reivindica trabalhos para imprimir.
 
 ## 1. Diagnóstico local
 
@@ -17,19 +17,20 @@ Variáveis locais necessárias:
 
 O token privado deve permanecer fora do GitHub e não deve ser compartilhado por mensagem. A chave `service_role` permanece exclusivamente no servidor Supabase; nunca a coloque no Windows ou no frontend.
 
-## 3. Prévia isolada de etiqueta fictícia
+## 3. Prévia SVG fictícia
 
-Execute:
+`npm run test-label-preview` cria um arquivo SVG local de 100 × 150 mm com cliente, lote e bobina fictícios. Não usa dados reais da fila, não consulta o Supabase e não altera receitas ou sequências.
 
-```powershell
-npm run test-label-preview
-```
+## 4. Módulo PPLA isolado — ainda sem ativação física
 
-O comando cria o arquivo `tropicos-etiqueta-teste.svg` na pasta temporária do Windows e mostra o caminho completo. Abra esse arquivo no navegador para conferir o desenho.
+O novo arquivo `src/ppla-test-label.mjs` contém:
+- `createPplaTestLabel()`: gera uma única etiqueta fixa de teste, em PPLA, com dados fictícios;
+- `buildPowerShellRawPrintCommand()`: prepara o transporte RAW do Windows Spooler, limitado ao nome `Argox OS-2140 PPLA`;
+- `printPplaTestLabel()`: caminho protegido que exige Windows, `ENABLE_TEST_PRINT=true` e confirmação explícita do chamador.
 
-A prévia tem dimensões físicas declaradas de **100 × 150 mm** e contém somente dados fictícios, incluindo cliente, papel, lote e bobina de teste. Não usa dados reais da fila, não consulta o Supabase e não altera receitas ou sequências.
+**Não existe comando npm para imprimir e o módulo não é chamado por `dry-run`, `queue-status` ou pela prévia SVG.** Não executar a impressão física nesta etapa. Antes disso, o payload e as coordenadas métricas devem ser conferidos em bancada com uma autorização específica. O código não recebe dados da fila, não chama `claim_next_label_job`, `complete_label_job` ou `emit_label`, e não imprime etiquetas de produção.
 
-**Importante:** esta etapa gera apenas uma prévia visual SVG. Ela não gera arquivo PPLA/PRN, não chama o driver, não acessa o spooler e não imprime. A impressão física exige uma implementação separada e autorização específica.
+A linguagem PPLA e o modo métrico seguem a documentação técnica Argox. O transporte usa a API RAW do Windows Spooler; a aceitação do trabalho pelo spooler não equivale à confirmação física de impressão.
 
 ## Testes automatizados
 
@@ -37,13 +38,13 @@ A prévia tem dimensões físicas declaradas de **100 × 150 mm** e contém some
 npm test
 ```
 
-Os testes verificam dimensões, identificação dos dados fictícios e ausência de conteúdo executável ou referências a comandos de impressão.
+Os testes verificam o payload fictício, a contagem de uma cópia, o bloqueio de impressoras diferentes, o transporte RAW e a exigência de opt-in/confirmação. Os testes não acessam a impressora.
 
 ## Garantias desta etapa
 
 - `dry-run`: diagnóstico local; sem fila e sem spooler.
 - `queue-status`: somente contagens de leitura; sem claim/complete.
 - `test-label-preview`: cria somente um SVG local com dados fictícios.
-- Nenhum desses comandos chama `claim_next_label_job`, `complete_label_job`, `emit_label` ou o spooler de impressão.
-- Nenhum comando altera trabalhos, receitas, dados de produção ou numeração de bobinas.
-- A impressão automática continua desativada e fora do escopo desta etapa.
+- `ppla-test-label`: gera apenas um payload fictício; impressão física bloqueada sem opt-in e confirmação explícita.
+- Nenhum caminho desta etapa acessa ou altera trabalhos, receitas, dados de produção ou numeração de bobinas.
+- A integração com a fila e a impressão automática de produção permanecem fora do escopo desta PR.
