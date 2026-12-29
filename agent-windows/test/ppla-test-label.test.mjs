@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import {
   buildPowerShellRawPrintCommand,
@@ -46,4 +47,9 @@ test("bloqueia impressão física sem opt-in e confirmação explícita", () => 
   assert.throws(() => printPplaTestLabel({ confirmPhysicalPrint: true }), /Impressão bloqueada|somente no Windows/);
   if (previous === undefined) delete process.env.ENABLE_TEST_PRINT;
   else process.env.ENABLE_TEST_PRINT = previous;
+});
+
+test("não inicia o PowerShell com ExecutionPolicy Bypass", () => {
+  const source = readFileSync(new URL("../src/ppla-test-label.mjs", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /-ExecutionPolicy[",\\s]+["']Bypass["']/i);
 });
