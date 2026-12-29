@@ -94,9 +94,13 @@ try {
     throw "WritePrinter falhou: $([Runtime.InteropServices.Marshal]::GetLastWin32Error())"
   }
   if ($written -ne $payload.Length) { throw "Envio incompleto: $written de $($payload.Length) bytes." }
-  [void][RawPrinter]::EndPagePrinter($handle)
+  if (-not [RawPrinter]::EndPagePrinter($handle)) {
+    throw "EndPagePrinter falhou: $([Runtime.InteropServices.Marshal]::GetLastWin32Error())"
+  }
   $pageStarted = $false
-  [void][RawPrinter]::EndDocPrinter($handle)
+  if (-not [RawPrinter]::EndDocPrinter($handle)) {
+    throw "EndDocPrinter falhou: $([Runtime.InteropServices.Marshal]::GetLastWin32Error())"
+  }
   $docStarted = $false
   Write-Output "JOB_ENVIADO bytes=$written"
 }
