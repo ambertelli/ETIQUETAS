@@ -1,9 +1,9 @@
 {
   "name": "tropicos-print-agent",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
-  "description": "Agente Windows Trópicos — diagnóstico, consulta somente leitura e prévia isolada de etiqueta",
+  "description": "Agente Windows Trópicos — diagnóstico, consulta somente leitura, prévia e impressão PPLA de teste isolada",
   "scripts": {
     "dry-run": "node --env-file=.env src/agent.mjs",
     "queue-status": "node --env-file=.env src/queue-status.mjs",
