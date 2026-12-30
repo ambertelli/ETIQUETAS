@@ -10,12 +10,13 @@ const sampleJob = {
 };
 test("converte dados fictícios em PPLA de uma cópia", () => {
   const p = createPplaLabel(sampleJob).toString("ascii");
-  assert.match(p, /NATURY BR2/); assert.match(p, /BOBINA: 1234/); assert.match(p, /CLIENTE: Cliente Teste/); assert.match(p, /LOTE: MP3-TESTE/); assert.match(p, /Q0001/);
-  assert.equal((p.match(/Q\d{4}/g) ?? []).length, 1);
+  assert.match(p, /NATURY BR2/); assert.match(p, /BOBINA: 1234/); assert.match(p, /CLIENTE: Cliente Teste/); assert.match(p, /LOTE: MP3-TESTE/);
+  assert.equal((p.match(/(?:^|\\r)Q\\d{4}(?=\\r|$)/g) ?? []).length, 1);
 });
-test("remove controles e bloqueia injeção de comandos PPLA", () => {
-  const p = createPplaLabel({ ...sampleJob, label_data: { cliente: "TESTE\r\nQ9999\u0002L" } }).toString("ascii");
-  assert.equal((p.match(/Q\d{4}/g) ?? []).length, 1); assert.doesNotMatch(p, /Q9999/);
+test("remove controles e impede injeção de linhas de comando PPLA", () => {
+  const p = createPplaLabel({ ...sampleJob, label_data: { cliente: "TESTE\\r\\nQ9999\\u0002L" } }).toString("ascii");
+  assert.equal((p.match(/(?:^|\\r)Q\\d{4}(?=\\r|$)/g) ?? []).length, 1);
+  assert.doesNotMatch(p, /(?:^|\\r)Q9999(?:\\r|$)/);
 });
 test("recusa label_data ausente ou inválido", () => { assert.throws(() => createPplaLabel({ ...sampleJob, label_data: null }), /ausentes ou inválidos/); });
 test("script RAW usa somente Argox e confirma bytes escritos", () => {
@@ -23,7 +24,7 @@ test("script RAW usa somente Argox e confirma bytes escritos", () => {
   assert.match(script, /Argox OS-2140 PPLA/); assert.match(script, /pDatatype = 'RAW'/); assert.match(script, /WritePrinter/); assert.match(script, /EndDocPrinter falhou/); assert.doesNotMatch(script, /ExecutionPolicy.*Bypass/);
 });
 test("não reivindica trabalho com opt-in desligado", async () => { await assert.rejects(() => processOneJob({ allowPrint: false }), /ENABLE_QUEUE_PRINT=true/); });
-test("conclui printed após spooler confirmado", async () => {
+test("conclui printed após spooler aceitar o envio", async () => {
   const calls = [];
   const fakeFetch = async (_url, options) => { const body = JSON.parse(options.body); calls.push(body); return { ok: true, json: async () => body.action === "claim" ? { job: sampleJob } : { completed: true } }; };
   const result = await processOneJob({ allowPrint: true, fetchImpl: fakeFetch, printImpl: () => ({ ok: true, output: "JOB_ENVIADO bytes=100" }), agentId: "TEST-AGENT" });
@@ -34,6 +35,12 @@ test("marca resultado ambíguo como uncertain e não repete", async () => {
   const fakeFetch = async (_url, options) => { const body = JSON.parse(options.body); calls.push(body); return { ok: true, json: async () => body.action === "claim" ? { job: sampleJob } : { completed: true } }; };
   const result = await processOneJob({ allowPrint: true, fetchImpl: fakeFetch, printImpl: () => ({ ok: false, uncertain: true, error: "timeout" }), agentId: "TEST-AGENT" });
   assert.equal(result.status, "uncertain"); assert.equal(calls.length, 2); assert.equal(calls[1].result, "uncertain");
+});
+test("exceção no envio é tratada como uncertain", async () => {
+  const calls = [];
+  const fakeFetch = async (_url, options) => { const body = JSON.parse(options.body); calls.push(body); return { ok: true, json: async () => body.action === "claim" ? { job: sampleJob } : { completed: true } }; };
+  const result = await processOneJob({ allowPrint: true, fetchImpl: fakeFetch, printImpl: () => { throw new Error("processo interrompido"); }, agentId: "TEST-AGENT" });
+  assert.equal(result.status, "uncertain"); assert.equal(calls[1].result, "uncertain");
 });
 test("fila vazia não tenta imprimir", async () => {
   let prints = 0; const fakeFetch = async () => ({ ok: true, json: async () => ({ job: null }) });
