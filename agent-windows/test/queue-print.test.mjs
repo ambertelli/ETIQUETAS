@@ -30,19 +30,28 @@ test("script RAW usa somente Argox e confirma bytes escritos", () => {
 test("não reivindica trabalho com opt-in desligado", async () => { await assert.rejects(() => processOneJob({ allowPrint: false }), /ENABLE_QUEUE_PRINT=true/); });
 test("conclui printed após spooler aceitar o envio", async () => {
   const calls = [];
-  const fakeFetch = async (_url, options) => { const body = JSON.parse(options.body); calls.push(body); return { ok: true, json: async () => body.action === "claim" ? { job: sampleJob } : { ok: true }; };
+  const fakeFetch = async (_url, options) => {
+    const body = JSON.parse(options.body); calls.push(body);
+    return { ok: true, json: async () => (body.action === "claim" ? { job: sampleJob } : { ok: true }) };
+  };
   const result = await processOneJob({ allowPrint: true, fetchImpl: fakeFetch, config, printImpl: () => ({ ok: true, output: "JOB_ENVIADO bytes=100" }), agentId: "TEST-AGENT" });
   assert.equal(result.status, "printed"); assert.deepEqual(calls.map((x) => x.action), ["claim", "complete"]); assert.equal(calls[1].result, "printed");
 });
 test("marca resultado ambíguo como uncertain e não repete", async () => {
   const calls = [];
-  const fakeFetch = async (_url, options) => { const body = JSON.parse(options.body); calls.push(body); return { ok: true, json: async () => body.action === "claim" ? { job: sampleJob } : { ok: true }; };
+  const fakeFetch = async (_url, options) => {
+    const body = JSON.parse(options.body); calls.push(body);
+    return { ok: true, json: async () => (body.action === "claim" ? { job: sampleJob } : { ok: true }) };
+  };
   const result = await processOneJob({ allowPrint: true, fetchImpl: fakeFetch, config, printImpl: () => ({ ok: false, uncertain: true, error: "timeout" }), agentId: "TEST-AGENT" });
   assert.equal(result.status, "uncertain"); assert.equal(calls.length, 2); assert.equal(calls[1].result, "uncertain");
 });
 test("exceção no envio é tratada como uncertain", async () => {
   const calls = [];
-  const fakeFetch = async (_url, options) => { const body = JSON.parse(options.body); calls.push(body); return { ok: true, json: async () => body.action === "claim" ? { job: sampleJob } : { ok: true }; };
+  const fakeFetch = async (_url, options) => {
+    const body = JSON.parse(options.body); calls.push(body);
+    return { ok: true, json: async () => (body.action === "claim" ? { job: sampleJob } : { ok: true }) };
+  };
   const result = await processOneJob({ allowPrint: true, fetchImpl: fakeFetch, config, printImpl: () => { throw new Error("processo interrompido"); }, agentId: "TEST-AGENT" });
   assert.equal(result.status, "uncertain"); assert.equal(calls[1].result, "uncertain");
 });
