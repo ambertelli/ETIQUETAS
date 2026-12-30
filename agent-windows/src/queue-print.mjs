@@ -3,17 +3,20 @@ import { pathToFileURL } from "node:url";
 import { createPplaLabel, sendPplaToPrinter } from "./ppla-queue-label.mjs";
 const baseUrl = (process.env.SUPABASE_URL ?? "").trim().replace(/\/+$/, "");
 const anonKey = (process.env.SUPABASE_ANON_KEY ?? "").trim();
-const queueToken = (process.env.PRINT_AGENT_QUEUE_TOKEN ?? "").trim();
+const agentToken = (process.env.PRINT_AGENT_TOKEN ?? "").trim();
 const enabled = process.env.ENABLE_QUEUE_PRINT === "true";
 export async function callQueueEndpoint(action, payload = {}, fetchImpl = fetch) {
-  if (!baseUrl || !anonKey || !queueToken) throw new Error("Configure SUPABASE_URL, SUPABASE_ANON_KEY e PRINT_AGENT_QUEUE_TOKEN no .env.");
-  const response = await fetchImpl(`${baseUrl}/functions/v1/print-agent-queue`, {
+  if (!baseUrl || !anonKey || !agentToken) throw new Error("Configure SUPABASE_URL, SUPABASE_ANON_KEY e PRINT_AGENT_TOKEN no .env.");
+  const response = await fetchImpl(baseUrl + "/functions/v1/print-agent", {
     method: "POST", signal: AbortSignal.timeout(15000),
-    headers: { "Content-Type": "application/json", apikey: anonKey, "x-agent-token": queueToken, "User-Agent": "Tropicos-Print-Agent-Queue/0.6.0" },
+    headers: {
+      "Content-Type": "application/json", apikey: anonKey, Authorization: "Bearer " + anonKey,
+      "x-agent-token": agentToken, "User-Agent": "Tropicos-Print-Agent-Queue/0.6.0",
+    },
     body: JSON.stringify({ action, ...payload }),
   });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(`Servidor HTTP ${response.status}: ${body.error ?? "falha sem detalhe"}`);
+  if (!response.ok) throw new Error("Servidor HTTP " + response.status + ": " + (body.error ?? "falha sem detalhe"));
   return body;
 }
 export async function processOneJob({ fetchImpl = fetch, printImpl = sendPplaToPrinter, agentId = os.hostname(), allowPrint = enabled } = {}) {
