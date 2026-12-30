@@ -1,0 +1,48 @@
+import os from "node:os";
+import { createPplaLabel, sendPplaToPrinter } from "./ppla-queue-label.mjs";
+const baseUrl = (process.env.SUPABASE_URL ?? "").trim().replace(/\/+$/, "");
+const anonKey = (process.env.SUPABASE_ANON_KEY ?? "").trim();
+const queueToken = (process.env.PRINT_AGENT_QUEUE_TOKEN ?? "").trim();
+const enabled = process.env.ENABLE_QUEUE_PRINT === "true";
+export async function callQueueEndpoint(action, payload = {}, fetchImpl = fetch) {
+  if (!baseUrl || !anonKey || !queueToken) throw new Error("Configure SUPABASE_URL, SUPABASE_ANON_KEY e PRINT_AGENT_QUEUE_TOKEN no .env.");
+  const response = await fetchImpl(`${baseUrl}/functions/v1/print-agent-queue`, {
+    method: "POST", signal: AbortSignal.timeout(15000),
+    headers: { "Content-Type": "application/json", apikey: anonKey, "x-agent-token": queueToken, "User-Agent": "Tropicos-Print-Agent-Queue/0.6.0" },
+    body: JSON.stringify({ action, ...payload }),
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(`Servidor HTTP ${response.status}: ${body.error ?? "falha sem detalhe"}`);
+  return body;
+}
+export async function processOneJob({ fetchImpl = fetch, printImpl = sendPplaToPrinter, agentId = os.hostname(), allowPrint = enabled } = {}) {
+  if (allowPrint !== true) throw new Error("Fila bloqueada. ENABLE_QUEUE_PRINT=true é obrigatório.");
+  const claimed = await callQueueEndpoint("claim", { agent_id: agentId }, fetchImpl);
+  const job = claimed.job;
+  if (!job) return { status: "empty" };
+  if (!job.job_id || !job.lease_token) throw new Error("Resposta de claim sem identificadores de lease; interrompido por segurança.");
+  let payload;
+  try { payload = createPplaLabel(job); }
+  catch (error) {
+    await callQueueEndpoint("complete", { job_id: job.job_id, lease_token: job.lease_token, result: "failed", error: error.message }, fetchImpl);
+    return { status: "failed", job_id: job.job_id, error: error.message };
+  }
+  const printed = printImpl(payload, { enabled: true });
+  if (!printed.ok) {
+    const result = printed.uncertain ? "uncertain" : "failed";
+    await callQueueEndpoint("complete", { job_id: job.job_id, lease_token: job.lease_token, result, error: printed.error }, fetchImpl);
+    return { status: result, job_id: job.job_id, error: printed.error };
+  }
+  await callQueueEndpoint("complete", { job_id: job.job_id, lease_token: job.lease_token, result: "printed" }, fetchImpl);
+  return { status: "printed", job_id: job.job_id };
+}
+async function main() {
+  console.log("Trópicos — agente de fila PPLA");
+  if (!enabled) throw new Error("Execução bloqueada. ENABLE_QUEUE_PRINT=true não está ativo.");
+  if (process.platform !== "win32") throw new Error("Agente de impressão disponível somente no Windows.");
+  console.log("[MODO] processa no máximo um trabalho; sem repetição automática.");
+  console.log("[RESULTADO]", JSON.stringify(await processOneJob()));
+}
+if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1].replaceAll("\\", "/")}`).href) {
+  main().catch((error) => { console.error("[ERRO]", error.message); process.exitCode = 1; });
+}
