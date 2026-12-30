@@ -1,6 +1,10 @@
 [functions.print-agent-status]
-# Endpoint isolado: valida PRINT_AGENT_STATUS_TOKEN no próprio código.
-# Não oferece ações de reivindicação, conclusão ou impressão.
+# Endpoint isolado de leitura; não reivindica nem conclui trabalhos.
+verify_jwt = false
+
+[functions.print-agent-queue]
+# Endpoint privado; autentica o agente com PRINT_AGENT_QUEUE_TOKEN.
+# A service_role permanece exclusivamente no servidor Supabase.
 verify_jwt = false
 
 [functions.bobina-access]
