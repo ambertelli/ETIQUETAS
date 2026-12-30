@@ -11,12 +11,12 @@ const sampleJob = {
 test("converte dados fictícios em PPLA de uma cópia", () => {
   const p = createPplaLabel(sampleJob).toString("ascii");
   assert.match(p, /NATURY BR2/); assert.match(p, /BOBINA: 1234/); assert.match(p, /CLIENTE: Cliente Teste/); assert.match(p, /LOTE: MP3-TESTE/);
-  assert.equal((p.match(/(?:^|\\r)Q\\d{4}(?=\\r|$)/g) ?? []).length, 1);
+  assert.equal((p.match(/(?:^|\r)Q\d{4}(?=\r|$)/g) ?? []).length, 1);
 });
 test("remove controles e impede injeção de linhas de comando PPLA", () => {
-  const p = createPplaLabel({ ...sampleJob, label_data: { cliente: "TESTE\\r\\nQ9999\\u0002L" } }).toString("ascii");
-  assert.equal((p.match(/(?:^|\\r)Q\\d{4}(?=\\r|$)/g) ?? []).length, 1);
-  assert.doesNotMatch(p, /(?:^|\\r)Q9999(?:\\r|$)/);
+  const p = createPplaLabel({ ...sampleJob, label_data: { cliente: "TESTE\r\nQ9999\u0002L" } }).toString("ascii");
+  assert.equal((p.match(/(?:^|\r)Q\d{4}(?=\r|$)/g) ?? []).length, 1);
+  assert.doesNotMatch(p, /(?:^|\r)Q9999(?:\r|$)/);
 });
 test("recusa label_data ausente ou inválido", () => { assert.throws(() => createPplaLabel({ ...sampleJob, label_data: null }), /ausentes ou inválidos/); });
 test("script RAW usa somente Argox e confirma bytes escritos", () => {
