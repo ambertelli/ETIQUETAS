@@ -1,16 +1,15 @@
 {
   "name": "tropicos-print-agent",
-  "version": "0.4.0",
+  "version": "0.6.0",
   "private": true,
   "type": "module",
-  "description": "Agente Windows Trópicos — diagnóstico, consulta somente leitura e prévia isolada de etiqueta",
+  "description": "Agente Windows Trópicos — diagnóstico, fila Supabase e impressão PPLA com opt-in",
   "scripts": {
     "dry-run": "node --env-file=.env src/agent.mjs",
     "queue-status": "node --env-file=.env src/queue-status.mjs",
     "test-label-preview": "node src/test-label-preview.mjs",
+    "queue-print": "node --env-file=.env src/queue-print.mjs",
     "test": "node --test"
   },
-  "engines": {
-    "node": ">=20.6"
-  }
+  "engines": { "node": ">=20.6" }
 }

@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "agent-windows/**"
+      - "supabase/functions/print-agent/**"
       - "supabase/functions/print-agent-status/**"
       - ".github/workflows/print-agent-checks.yml"
 
@@ -23,6 +24,8 @@ jobs:
           node --check agent-windows/src/agent.mjs
           node --check agent-windows/src/queue-status.mjs
           node --check agent-windows/src/queue-status-validation.mjs
+          node --check agent-windows/src/ppla-queue-label.mjs
+          node --check agent-windows/src/queue-print.mjs
       - name: Run validation tests
         working-directory: agent-windows
         run: npm test
@@ -34,5 +37,7 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Type-check read-only status function
-        run: deno check supabase/functions/print-agent-status/index.ts
+      - name: Type-check print agent functions
+        run: |
+          deno check supabase/functions/print-agent/index.ts
+          deno check supabase/functions/print-agent-status/index.ts

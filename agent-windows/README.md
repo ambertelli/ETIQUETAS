@@ -1,49 +1,29 @@
-# Agente Windows Trópicos — diagnóstico e prévia segura
-
-Esta etapa oferece três comandos independentes. Nenhum deles imprime etiquetas.
+# Agente Windows Trópicos — diagnóstico, consulta e integração PPLA protegida
 
 ## 1. Diagnóstico local
-
-`npm run dry-run` verifica o computador, a conexão HTTPS com o Supabase Auth e a presença da impressora Windows `Argox OS-2140 PPLA` via `Get-Printer`. Não acessa a fila nem envia dados ao spooler.
+`npm run dry-run` verifica o computador, a conexão HTTPS com o Supabase Auth e a presença da impressora Windows `Argox OS-2140 PPLA`. Não acessa a fila nem envia dados ao spooler.
 
 ## 2. Consulta agregada da fila (somente leitura)
+`npm run queue-status` chama `print-agent-status`, que devolve apenas contagens. Não reivindica, altera ou conclui trabalhos.
 
-`npm run queue-status` chama a Edge Function `print-agent-status`, que devolve apenas contagens por situação. Não reivindica, altera ou conclui trabalhos.
+Variáveis: `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `PRINT_AGENT_STATUS_TOKEN`.
 
-Variáveis locais necessárias:
-- `SUPABASE_URL`
-- `SUPABASE_ANON_KEY` (chave pública anon/publishable)
-- `PRINT_AGENT_STATUS_TOKEN` (token privado da função de status)
+## 3. Prévia SVG fictícia
+`npm run test-label-preview` cria uma etiqueta fictícia local 100 × 150 mm. Não acessa Supabase nem impressora.
 
-O token privado deve permanecer fora do GitHub e não deve ser compartilhado por mensagem. A chave `service_role` permanece exclusivamente no servidor Supabase; nunca a coloque no Windows ou no frontend.
+## 4. Integração da fila PPLA — bloqueada por padrão
+A implementação experimental usa a Edge Function existente `print-agent`, autenticada por `PRINT_AGENT_TOKEN`. A chave `service_role` permanece exclusivamente no servidor Supabase. O agente reivindica no máximo um trabalho por execução, envia PPLA RAW para `Argox OS-2140 PPLA` e registra `printed`, `failed` ou `uncertain`.
 
-## 3. Prévia isolada de etiqueta fictícia
+**Não executar em produção nesta etapa.** O comando `npm run queue-print` exige `ENABLE_QUEUE_PRINT=true`, token dedicado e endpoint implantado. O valor padrão é `false`. A integração ainda precisa de revisão e validação do formato dos dados da etiqueta antes de ativação.
 
-Execute:
+Se houver timeout ou resultado ambíguo após o início do envio, o agente registra `uncertain` e não repete automaticamente. A expiração do lease também leva a `uncertain`, nunca retorna o trabalho automaticamente para pendente. A resposta `printed` significa que o spooler RAW aceitou os bytes; o operador ainda deve conferir a saída física.
 
-```powershell
-npm run test-label-preview
-```
+O gerador usa os campos atuais de `LabelData`: `customer`, `paperType`, `lot`, `date`, `shift`, `bobNumber`, `measure`, `weight` e `operator`. A codificação de barcode/QR não está incluída nesta primeira integração e deve ser validada separadamente.
 
-O comando cria o arquivo `tropicos-etiqueta-teste.svg` na pasta temporária do Windows e mostra o caminho completo. Abra esse arquivo no navegador para conferir o desenho.
+## 5. Testes
+Execute `npm test`. Os testes da integração usam respostas simuladas e não reivindicam trabalhos reais nem acessam a impressora.
 
-A prévia tem dimensões físicas declaradas de **100 × 150 mm** e contém somente dados fictícios, incluindo cliente, papel, lote e bobina de teste. Não usa dados reais da fila, não consulta o Supabase e não altera receitas ou sequências.
-
-**Importante:** esta etapa gera apenas uma prévia visual SVG. Ela não gera arquivo PPLA/PRN, não chama o driver, não acessa o spooler e não imprime. A impressão física exige uma implementação separada e autorização específica.
-
-## Testes automatizados
-
-```powershell
-npm test
-```
-
-Os testes verificam dimensões, identificação dos dados fictícios e ausência de conteúdo executável ou referências a comandos de impressão.
-
-## Garantias desta etapa
-
-- `dry-run`: diagnóstico local; sem fila e sem spooler.
-- `queue-status`: somente contagens de leitura; sem claim/complete.
-- `test-label-preview`: cria somente um SVG local com dados fictícios.
-- Nenhum desses comandos chama `claim_next_label_job`, `complete_label_job`, `emit_label` ou o spooler de impressão.
-- Nenhum comando altera trabalhos, receitas, dados de produção ou numeração de bobinas.
-- A impressão automática continua desativada e fora do escopo desta etapa.
+## Segurança
+- Nunca copie tokens, `service_role` ou secrets para o GitHub ou para mensagens.
+- Não habilite `ENABLE_QUEUE_PRINT` nem execute `queue-print` sem liberação operacional explícita.
+- Um trabalho incerto exige conferência manual; não reimprimir automaticamente.

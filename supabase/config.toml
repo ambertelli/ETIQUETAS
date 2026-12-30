@@ -1,6 +1,9 @@
 [functions.print-agent-status]
-# Endpoint isolado: valida PRINT_AGENT_STATUS_TOKEN no próprio código.
-# Não oferece ações de reivindicação, conclusão ou impressão.
+# Endpoint isolado de leitura; não reivindica nem conclui trabalhos.
+verify_jwt = false
+
+[functions.print-agent]
+# Autenticação própria por PRINT_AGENT_TOKEN no código da função.
 verify_jwt = false
 
 [functions.bobina-access]
