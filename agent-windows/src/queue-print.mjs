@@ -1,4 +1,5 @@
 import os from "node:os";
+import { pathToFileURL } from "node:url";
 import { createPplaLabel, sendPplaToPrinter } from "./ppla-queue-label.mjs";
 const baseUrl = (process.env.SUPABASE_URL ?? "").trim().replace(/\/+$/, "");
 const anonKey = (process.env.SUPABASE_ANON_KEY ?? "").trim();
@@ -27,14 +28,16 @@ export async function processOneJob({ fetchImpl = fetch, printImpl = sendPplaToP
     await callQueueEndpoint("complete", { job_id: job.job_id, lease_token: job.lease_token, result: "failed", error: error.message }, fetchImpl);
     return { status: "failed", job_id: job.job_id, error: error.message };
   }
-  const printed = printImpl(payload, { enabled: true });
+  let printed;
+  try { printed = printImpl(payload, { enabled: true }); }
+  catch (error) { printed = { ok: false, uncertain: true, error: error.message }; }
   if (!printed.ok) {
     const result = printed.uncertain ? "uncertain" : "failed";
     await callQueueEndpoint("complete", { job_id: job.job_id, lease_token: job.lease_token, result, error: printed.error }, fetchImpl);
     return { status: result, job_id: job.job_id, error: printed.error };
   }
   await callQueueEndpoint("complete", { job_id: job.job_id, lease_token: job.lease_token, result: "printed" }, fetchImpl);
-  return { status: "printed", job_id: job.job_id };
+  return { status: "printed", job_id: job.job_id, note: "Spooler RAW aceitou o trabalho; a saída física deve ser conferida." };
 }
 async function main() {
   console.log("Trópicos — agente de fila PPLA");
@@ -43,6 +46,6 @@ async function main() {
   console.log("[MODO] processa no máximo um trabalho; sem repetição automática.");
   console.log("[RESULTADO]", JSON.stringify(await processOneJob()));
 }
-if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1].replaceAll("\\", "/")}`).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   main().catch((error) => { console.error("[ERRO]", error.message); process.exitCode = 1; });
 }
